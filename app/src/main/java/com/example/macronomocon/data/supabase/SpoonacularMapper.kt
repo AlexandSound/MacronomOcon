@@ -33,6 +33,8 @@ object SpoonacularMapper {
             ?: (ready - prep).coerceAtLeast(0)
         val steps = json.array("analyzedInstructions").flatMap { it.jsonObject.array("steps") }
             .map { it.jsonObject }
+        val rawRequirements = json.array("extendedIngredients")
+        val requirements = rawRequirements.mapNotNull { requirement(it.jsonObject) }
         return Recipe(
             recipeId = requireNotNull(json.int("id")).toString(),
             name = requireNotNull(json.string("title")),
@@ -48,8 +50,9 @@ object SpoonacularMapper {
             cuisine = json.array("cuisines").firstNotNullOfOrNull { it.content() }.orEmpty(),
             toolsNeeded = steps.flatMap { it.array("equipment") }
                 .mapNotNull { it.jsonObject.string("name") }.distinct(),
-            requirements = json.array("extendedIngredients")
-                .mapNotNull { requirement(it.jsonObject) },
+            requirements = requirements,
+            requirementsComplete =
+            requirements.isNotEmpty() && requirements.size == rawRequirements.size,
             imageUrl = json.string("image")
         )
     }

@@ -17,12 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.macronomocon.R
-import com.example.macronomocon.domain.factory.PantryItemFactory
+import com.example.macronomocon.data.repository.IngredientRepository
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.ui.common.ViewState
 import com.example.macronomocon.ui.components.StateFeedback
@@ -69,6 +68,12 @@ fun AddIngredientDialog(
                         onValueChange = { query = it },
                         label = { Text(stringResource(R.string.ingredient_search_hint)) },
                         singleLine = true,
+                        isError = query.isNotEmpty() && !IngredientRepository.validQuery(query),
+                        supportingText = {
+                            if (query.isNotEmpty() && !IngredientRepository.validQuery(query)) {
+                                Text(stringResource(R.string.invalid_ingredient_query))
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                     TextButton(
@@ -77,7 +82,7 @@ fun AddIngredientDialog(
                             onSearch(query)
                         },
                         enabled =
-                        query.isNotBlank() && !state.isLoading
+                        IngredientRepository.validQuery(query) && !state.isLoading
                     ) {
                         Text(stringResource(R.string.search))
                     }
@@ -99,11 +104,7 @@ fun AddIngredientDialog(
                     }, days, { days = it })
                     if (state.data.invalidStock) {
                         Text(
-                            pluralStringResource(
-                                R.plurals.invalid_stock,
-                                PantryItemFactory.MAX_SHELF_LIFE_DAYS,
-                                PantryItemFactory.MAX_SHELF_LIFE_DAYS
-                            ),
+                            stringResource(R.string.invalid_stock_input),
                             color = MaterialTheme.colorScheme.error
                         )
                     }

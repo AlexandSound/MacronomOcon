@@ -26,6 +26,7 @@ import com.example.macronomocon.ui.components.EmptyState
 import com.example.macronomocon.ui.components.RecipeCard
 import com.example.macronomocon.ui.components.ScreenHeading
 import com.example.macronomocon.ui.components.StateFeedback
+import com.example.macronomocon.ui.components.WarmButton
 import com.example.macronomocon.ui.recipe.RecipeState
 
 private const val FEATURED_RECIPE_COUNT = 3
@@ -37,7 +38,8 @@ fun KitchenScreen(
     onDismissError: () -> Unit,
     openPantry: () -> Unit,
     openRecipes: () -> Unit,
-    openRecipe: (Recipe) -> Unit
+    openRecipe: (Recipe) -> Unit,
+    onRecommend: () -> Unit = {}
 ) {
     val recipes = recipeState.data.recipes
     LazyColumn(
@@ -54,6 +56,14 @@ fun KitchenScreen(
             item { StateFeedback(recipeState, onDismissError) }
         }
         item { PantrySummary(items, openPantry) }
+        item {
+            WarmButton(
+                stringResource(R.string.recommend_from_pantry),
+                onRecommend,
+                Modifier.fillMaxWidth(),
+                !recipeState.isLoading
+            )
+        }
         item {
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

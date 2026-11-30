@@ -1,5 +1,6 @@
 package com.example.macronomocon.ui.account
 
+import com.example.macronomocon.data.notifications.PantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.domain.model.AccountException
 import com.example.macronomocon.domain.model.AuthenticationResult
@@ -19,6 +20,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,9 +39,36 @@ class AccountViewModelTest {
     fun cleanup() = Dispatchers.resetMain()
 
     @Test
+    fun reminderSchedulingFollowsResolvedSessionAndSavedPreference() = runTest(dispatcher) {
+        val scheduled = mutableListOf<Pair<String, Boolean>?>()
+        val vm = AccountViewModel(
+            repository,
+            PantryReminders { user ->
+                scheduled += user?.let { it.userId to it.preferences.notificationsEnabled }
+            }
+        )
+        assertTrue(scheduled.isEmpty())
+        vm.logIn("student@example.com", "password123").join()
+        assertEquals("id" to true, scheduled.last())
+        vm.updatePreferences(UserPreferences(notificationsEnabled = false)).join()
+        assertEquals("id" to false, scheduled.last())
+        vm.logOut().join()
+        assertNull(scheduled.last())
+    }
+
+    @Test
+    fun invalidPasswordNeverReachesRegistrationService() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.register("student@example.com", "password123").join()
+        assertFalse(vm.uiState.value.data.registrationSubmitted)
+        assertNull(vm.user)
+        assertNotNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
     fun registrationAwaitingConfirmationDoesNotPretendToSignIn() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
-        vm.register(" student@example.com ", "password123").join()
+        vm.register(" student@example.com ", "password123!").join()
         assertTrue(vm.uiState.value.data.registrationSubmitted)
         assertNull(vm.uiState.value.data.user)
         assertEquals("student@example.com", repository.email)
@@ -48,7 +78,7 @@ class AccountViewModelTest {
     fun registrationRejectionShowsSpecificReason() = runTest(dispatcher) {
         repository.registerFailure = AccountException(AccountException.Reason.EMAIL_RATE_LIMITED)
         val vm = AccountViewModel(repository)
-        vm.register("student@example.com", "password123").join()
+        vm.register("student@example.com", "password123!").join()
         assertEquals(UiMessage.ERROR_EMAIL_RATE_LIMITED, vm.uiState.value.errorMessage)
         assertTrue(!vm.uiState.value.data.registrationSubmitted)
     }
@@ -57,7 +87,7 @@ class AccountViewModelTest {
     fun unexpectedRegistrationFailureShowsGenericError() = runTest(dispatcher) {
         repository.registerFailure = IllegalStateException("Sensitive transport error")
         val vm = AccountViewModel(repository)
-        vm.register("student@example.com", "password123").join()
+        vm.register("student@example.com", "password123!").join()
         assertEquals(UiMessage.ERROR_REGISTER, vm.uiState.value.errorMessage)
     }
 
@@ -65,7 +95,7 @@ class AccountViewModelTest {
     fun autoConfirmedRegistrationLoadsUser() = runTest(dispatcher) {
         repository.autoConfirm = true
         val vm = AccountViewModel(repository)
-        vm.register("student@example.com", "password123").join()
+        vm.register("student@example.com", "password123!").join()
         assertEquals("id", vm.uiState.value.data.user?.userId)
     }
 
@@ -143,7 +173,7 @@ class AccountViewModelTest {
         val vm = AccountViewModel(repository)
         vm.logIn("old@example.com", "password123").join()
         repository.fail = true
-        vm.changePassword("new-password").join()
+        vm.changePassword("new-password1!").join()
         assertEquals(UiMessage.ERROR_UPDATE_PASSWORD, vm.uiState.value.errorMessage)
         assertNull(vm.uiState.value.data.notice)
     }
@@ -186,7 +216,7 @@ class AccountViewModelTest {
         vm.updatePreferences(UserPreferences()).join()
         vm.loadAccount().join()
         assertTrue(pantry === requireNotNull(vm.user).pantry)
-        val own = requireNotNull(vm.user).loadComments("recipe").single()
+        val own = vm.commentsForRecipe("recipe").single()
         assertEquals("Helpful recipe", own.text)
         assertEquals(own, repository.discussion.single())
         vm.deleteComment(own).join()
@@ -201,17 +231,55 @@ class AccountViewModelTest {
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
         vm.loadComments("recipe").join()
-        assertEquals(listOf(neighbor), requireNotNull(vm.user).loadComments("recipe"))
+        assertEquals(listOf(neighbor), vm.commentsForRecipe("recipe"))
         vm.likeComment(neighbor).join()
         assertEquals(setOf("id"), requireNotNull(vm.user).comments.single().likedByUserIds)
         vm.publishComment("Mine").join()
-        val own = requireNotNull(vm.user).loadComments("recipe").single { it.authorId == "id" }
+        val own = vm.commentsForRecipe("recipe").single { it.authorId == "id" }
         vm.likeComment(own).join()
         assertEquals(UiMessage.ERROR_LIKE_THIS_COMMENT, vm.uiState.value.errorMessage)
         assertEquals(0, repository.discussion.single { it.commentId == own.commentId }.likeCount())
         vm.deleteComment(neighbor).join()
         assertEquals(UiMessage.ERROR_DELETE_THIS_COMMENT, vm.uiState.value.errorMessage)
         assertTrue(neighbor.commentId in repository.discussion.map { it.commentId })
+    }
+
+    @Test
+    fun refreshingDiscussionPreservesOtherRecipesAndRemovesStaleComments() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        val kept = Comment("kept", "other", "neighbor", "Keep")
+        val stale = Comment("stale", "recipe", "neighbor", "Old")
+        repository.discussion += listOf(kept, stale)
+        vm.loadComments("other").join()
+        vm.loadComments("recipe").join()
+        repository.discussion.remove(stale)
+        vm.loadComments("recipe").join()
+        assertEquals(listOf(kept), vm.commentsForRecipe("other"))
+        assertTrue(vm.commentsForRecipe("recipe").isEmpty())
+    }
+
+    @Test
+    fun publishingImageOnlyCommentUsesServerIdentity() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        vm.loadComments("recipe").join()
+        vm.publishComment("", "https://example.com/photo.jpg").join()
+        val published = vm.commentsForRecipe("recipe").single()
+        assertEquals("id", published.authorId)
+        assertEquals(repository.discussion.single(), published)
+    }
+
+    @Test
+    fun likingCommentPreservesOtherReadersLikes() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        val comment =
+            Comment("other", "recipe", "neighbor", "Tip", likedByUserIds = setOf("reader"))
+        repository.discussion += comment
+        vm.loadComments("recipe").join()
+        vm.likeComment(comment).join()
+        assertEquals(setOf("id", "reader"), vm.commentsForRecipe("recipe").single().likedByUserIds)
     }
 
     @Test

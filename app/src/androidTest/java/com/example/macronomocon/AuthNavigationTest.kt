@@ -49,7 +49,7 @@ class AuthNavigationTest {
         compose.setContent { MacronomOconTheme { MacronomoconApp(container) } }
         compose.onNodeWithText(text(R.string.nav_pantry)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.auth_email)).performTextInput("student@example.com")
-        compose.onNodeWithText(text(R.string.auth_password)).performTextInput("password123")
+        compose.onNodeWithText(text(R.string.auth_password)).performTextInput("password123!")
         compose.onNode(hasText(text(R.string.auth_sign_in)) and hasClickAction()).performClick()
         compose.onNodeWithText(text(R.string.nav_pantry)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.nav_profile)).performClick()

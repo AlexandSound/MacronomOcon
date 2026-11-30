@@ -7,6 +7,7 @@ import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.Pantry
 import com.example.macronomocon.domain.model.PantryItem
+import com.example.macronomocon.domain.model.PasswordPolicy
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import io.github.jan.supabase.auth.auth
@@ -17,6 +18,7 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionSource
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.functions.functions
+import io.github.jan.supabase.postgrest.postgrest
 import java.time.LocalDate
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
@@ -51,6 +53,7 @@ class SupabaseAccountRepository(private val connection: SupabaseConnection) : Ac
         .map { Unit }
 
     override suspend fun register(email: String, password: String) {
+        require(PasswordPolicy.isValid(password))
         try {
             client.auth.signUpWith(Email) {
                 this.email = email
@@ -130,20 +133,20 @@ class SupabaseAccountRepository(private val connection: SupabaseConnection) : Ac
 
     // Owner-only pantry_items rows; user_id defaults to auth.uid().
     override suspend fun loadPantryItems(): List<PantryItem> =
-        connection.createQuery(PANTRY_TABLE).select().map { row ->
-            PantryItem(
-                ingredient = Ingredient(
-                    ingredientId = row.text("ingredient_id"),
-                    name = row.text("name"),
-                    barcode = row.textOrNull("barcode").orEmpty(),
-                    category = row.textOrNull("category").orEmpty()
-                ),
-                quantity = row.text("quantity").toDouble(),
-                unit = row.text("unit"),
-                expirationDate = LocalDate.parse(row.text("expiration_date")),
-                pantryItemId = row.text("pantry_item_id")
-            )
-        }
+        connection.createQuery(PANTRY_TABLE).select().map(::pantryItem)
+
+    private fun pantryItem(row: JsonObject): PantryItem = PantryItem(
+        ingredient = Ingredient(
+            ingredientId = row.text("ingredient_id"),
+            name = row.text("name"),
+            barcode = row.textOrNull("barcode").orEmpty(),
+            category = row.textOrNull("category").orEmpty()
+        ),
+        quantity = row.text("quantity").toDouble(),
+        unit = row.text("unit"),
+        expirationDate = LocalDate.parse(row.text("expiration_date")),
+        pantryItemId = row.text("pantry_item_id")
+    )
 
     override suspend fun savePantryItem(item: PantryItem) {
         connection.createQuery(PANTRY_TABLE).upsert(
@@ -164,6 +167,29 @@ class SupabaseAccountRepository(private val connection: SupabaseConnection) : Ac
     override suspend fun deletePantryItem(item: PantryItem) {
         connection.createQuery(PANTRY_TABLE).delete(mapOf("pantry_item_id" to item.pantryItemId))
     }
+
+    override suspend fun commitMeal(
+        before: List<PantryItem>,
+        after: List<PantryItem>
+    ): List<PantryItem> = client.postgrest.rpc(
+        "commit_pantry_meal",
+        buildJsonObject {
+            put("expected_items", mealRows(before))
+            put("remaining_items", mealRows(after))
+        }
+    ).decodeList<JsonObject>().map(::pantryItem)
+
+    private fun mealRows(items: List<PantryItem>) = JsonArray(
+        items.map { item ->
+            buildJsonObject {
+                put("pantry_item_id", item.pantryItemId)
+                put("ingredient_id", item.ingredient.ingredientId)
+                put("quantity", item.quantity)
+                put("unit", item.unit)
+                put("expiration_date", item.expirationDate.toString())
+            }
+        }
+    )
 
     // Shared comments: every signed-in user reads them; RLS limits writes to the author.
     override suspend fun loadComments(recipeId: String): List<Comment> {
@@ -246,6 +272,7 @@ class SupabaseAccountRepository(private val connection: SupabaseConnection) : Ac
     }
 
     override suspend fun updatePassword(password: String) {
+        require(PasswordPolicy.isValid(password))
         try {
             client.auth.updateUser { this.password = password }
         } catch (e: AuthRestException) {

@@ -21,12 +21,18 @@ class Pantry(items: List<PantryItem> = emptyList()) {
         items.forEach { inventory[it.pantryItemId] = it }
     }
 
-    fun addItem(item: PantryItem) {
+    internal fun replaceItems(items: List<PantryItem>) {
+        val replacement = Pantry(items)
+        inventory.clear()
+        replacement.items.forEach { inventory[it.pantryItemId] = it }
+    }
+
+    internal fun addItem(item: PantryItem) {
         require(item.pantryItemId !in inventory) { "Pantry item already exists" }
         inventory[item.pantryItemId] = item
     }
 
-    fun removeItems(items: List<PantryItem>) {
+    internal fun removeItems(items: List<PantryItem>) {
         items.forEach { inventory.remove(it.pantryItemId) }
     }
 
@@ -43,7 +49,7 @@ class Pantry(items: List<PantryItem> = emptyList()) {
         allocation(r, today) != null
 
     /** Computes the entire deduction first so insufficient stock never partially changes the pantry. */
-    fun deductIngredients(r: Recipe, today: LocalDate = LocalDate.now()) {
+    internal fun deductIngredients(r: Recipe, today: LocalDate = LocalDate.now()) {
         val remaining =
             requireNotNull(allocation(r, today)) {
                 "Insufficient unexpired ingredients in matching units"
@@ -53,7 +59,7 @@ class Pantry(items: List<PantryItem> = emptyList()) {
     }
 
     private fun allocation(r: Recipe, today: LocalDate): List<PantryItem>? {
-        if (r.requirements.isEmpty()) return null
+        if (!r.requirementsComplete || r.requirements.isEmpty()) return null
         val remaining = items.toMutableList()
         for (required in r.requirements) {
             var needed = required.quantity

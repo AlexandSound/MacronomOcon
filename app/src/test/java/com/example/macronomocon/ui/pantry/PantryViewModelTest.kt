@@ -7,9 +7,13 @@ import com.example.macronomocon.data.repository.IngredientRepository
 import com.example.macronomocon.data.scanner.BarcodeScanner
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
+import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.Ingredient
+import com.example.macronomocon.domain.model.MealType
 import com.example.macronomocon.domain.model.Pantry
 import com.example.macronomocon.domain.model.PantryItem
+import com.example.macronomocon.domain.model.Recipe
+import com.example.macronomocon.domain.model.RecipeIngredient
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import com.example.macronomocon.ui.common.UiMessage
@@ -42,6 +46,8 @@ class PantryViewModelTest {
     private val user = User("user", "a@example.com", "A", pantry = pantry)
     private val saved = mutableListOf<PantryItem>()
     private val deleted = mutableListOf<PantryItem>()
+    private var mealFailure = false
+    private var mealCommits = 0
     private val accounts = object : AccountRepository {
         override suspend fun register(email: String, password: String) = Unit
         override suspend fun authenticate(email: String, password: String) =
@@ -58,6 +64,14 @@ class PantryViewModelTest {
         }
         override suspend fun deletePantryItem(item: PantryItem) {
             deleted += item
+        }
+        override suspend fun commitMeal(
+            before: List<PantryItem>,
+            after: List<PantryItem>
+        ): List<PantryItem> {
+            mealCommits++
+            if (mealFailure) throw IOException("Inventory conflict")
+            return after
         }
         override suspend fun loadComments(recipeId: String): List<Comment> = emptyList()
         override suspend fun publishComment(
@@ -77,6 +91,33 @@ class PantryViewModelTest {
 
     @After
     fun tearDown() = Dispatchers.resetMain()
+
+    private fun meal() = Recipe(
+        "rice", "Rice", listOf("Cook"), 1, 1, Difficulty.EASY, MealType.DINNER, "", emptyList(),
+        listOf(RecipeIngredient(ingredient, 20.0, "g"))
+    )
+
+    @Test
+    fun failedAtomicCommitLeavesSessionStockUntouched() = runTest(dispatcher) {
+        user.addPantryItem(PantryItem(ingredient, 100.0, "g", LocalDate.now().plusDays(2)))
+        mealFailure = true
+        val vm = PantryViewModel({ user }, accounts, IngredientRepository(factory))
+        vm.recordMeal(meal()).join()
+        assertEquals(100.0, user.pantry.items.single().quantity, 0.0)
+        assertEquals(1, mealCommits)
+        assertTrue(saved.isEmpty() && deleted.isEmpty())
+        assertEquals(UiMessage.ERROR_RECORD_THIS_MEAL, vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun successfulMealUsesOneCommitAndAppliesReturnedInventory() = runTest(dispatcher) {
+        user.addPantryItem(PantryItem(ingredient, 100.0, "g", LocalDate.now().plusDays(2)))
+        val vm = PantryViewModel({ user }, accounts, IngredientRepository(factory))
+        vm.recordMeal(meal()).join()
+        assertEquals(80.0, user.pantry.items.single().quantity, 0.0)
+        assertEquals(1, mealCommits)
+        assertTrue(saved.isEmpty() && deleted.isEmpty())
+    }
 
     @Test
     fun failedBarcodeLookupAllowsSearchSelectionAndConfirmation() = runTest(dispatcher) {

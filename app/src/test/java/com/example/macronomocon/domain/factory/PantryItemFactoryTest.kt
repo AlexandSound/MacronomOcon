@@ -12,6 +12,19 @@ class PantryItemFactoryTest {
     private val rice = Ingredient("rice", "Rice")
 
     @Test
+    fun rejectsOverlongUnitsControlsAndNonDecimalNumbers() {
+        val factory = PantryItemFactory()
+        val ingredient = Ingredient("rice", "Rice")
+        listOf("NaN", "Infinity", "1e3", "-1", "1,5", "").forEach {
+            assertNull(factory.create(ingredient, it, "g", "2"))
+        }
+        assertNull(factory.create(ingredient, "1", "g".repeat(31), "2"))
+        assertNull(factory.create(ingredient, "1", "g\ncup", "2"))
+        assertNull(factory.create(ingredient, "1", "g", "1.5"))
+        assertNotNull(factory.create(ingredient, " 1.5 ", " g ", " 2 "))
+    }
+
+    @Test
     fun validInputIsTrimmedAndDated() {
         val item = factory.create(rice, " 150 ", " g ", "7")!!
         assertEquals(150.0, item.quantity, 0.0)

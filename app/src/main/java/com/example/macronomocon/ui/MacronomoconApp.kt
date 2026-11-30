@@ -1,6 +1,11 @@
 package com.example.macronomocon.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -43,13 +48,16 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.macronomocon.R
+import com.example.macronomocon.data.notifications.ExpirationNotifications
 import com.example.macronomocon.di.AppContainer
 import com.example.macronomocon.di.viewModelFactory
 import com.example.macronomocon.domain.model.Recipe
@@ -123,7 +131,7 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
         CommentState(
             commentRecipeId,
             commentRecipeId?.let {
-                accountState.data.user?.loadComments(it)
+                account.commentsForRecipe(it)
             }.orEmpty()
         ),
         accountState.isLoading,
@@ -139,16 +147,37 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val mealRecordedMessage = stringResource(R.string.meal_recorded)
+    val context = LocalContext.current
+    val permissionDeniedMessage = stringResource(R.string.notifications_permission_denied)
+    val permission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) scope.launch { snackbar.showSnackbar(permissionDeniedMessage) }
+        }
+    LaunchedEffect(
+        accountState.data.user?.userId,
+        accountState.data.user?.preferences?.notificationsEnabled
+    ) {
+        val user = accountState.data.user
+        if (container.liveAuth &&
+            user?.preferences?.notificationsEnabled == true &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED &&
+            ExpirationNotifications(context).mayRequestPermission(user.userId)
+        ) {
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     fun recommendations() {
-        val ingredients = pantry.uiState.value.data.items
-            .filter { !it.isExpired() && it.quantity > 0 }.map { it.ingredient }
+        val user = account.uiState.value.data.user ?: return
         val preferences = account.uiState.value.data.user?.preferences ?: UserPreferences()
-        kitchenRecipes.findRecipes(ingredients, preferences)
+        kitchenRecipes.recommendFromPantry(user)
         if (filter == RecipeFilter.SAVED) {
             recipes.loadSaved(account.uiState.value.data.user?.favoriteRecipeIds.orEmpty())
         } else {
             if (recipeQuery.isBlank()) {
-                recipes.findRecipes(ingredients, preferences)
+                recipes.recommendFromPantry(user)
             } else {
                 recipes.search(recipeQuery, preferences)
             }
@@ -210,7 +239,8 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                                 recipe,
                                                 recipe.recipeId !in favoriteIds
                                             ).join()
-                                            account.loadAccount()
+                                            account.loadAccount().join()
+                                            recommendations()
                                         }
                                     },
                                     onCook = {
@@ -243,7 +273,8 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                     kitchenRecipes::clearError,
                                     { navigate(Destination.PANTRY) },
                                     { navigate(Destination.RECIPES) },
-                                    ::openRecipe
+                                    ::openRecipe,
+                                    onRecommend = ::recommendations
                                 )
                                 Destination.PANTRY -> PantryScreen(pantryState, {
                                     pantry.beginAdding()

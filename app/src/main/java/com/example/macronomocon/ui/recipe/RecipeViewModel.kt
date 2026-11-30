@@ -4,7 +4,9 @@ import com.example.macronomocon.data.repository.RecipeRepository
 import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.MealType
+import com.example.macronomocon.domain.model.Pantry
 import com.example.macronomocon.domain.model.Recipe
+import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import com.example.macronomocon.ui.common.StateViewModel
 import com.example.macronomocon.ui.common.UiMessage
@@ -34,6 +36,14 @@ class RecipeViewModel(private val repository: RecipeRepository) :
         allRecipes = emptyList()
         updateData { it.copy(recipes = emptyList()) }
         allRecipes = repository.findByIngredients(ingredients, preferences)
+        updateData { it.copy(recipes = allRecipes) }
+    }
+
+    fun recommendFromPantry(user: User) = action(UiMessage.ERROR_RETRIEVE_RECIPES) {
+        val snapshot = user.copy(pantry = Pantry(user.pantry.items))
+        allRecipes = emptyList()
+        updateData { it.copy(recipes = emptyList()) }
+        allRecipes = repository.recommendFromPantry(snapshot)
         updateData { it.copy(recipes = allRecipes) }
     }
 
