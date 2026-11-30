@@ -26,6 +26,7 @@
     <string name="error_remove_pantry_items">Unable to remove pantry items</string>
     <string name="error_remove_expired_items">Unable to remove expired items</string>
     <string name="error_record_this_meal">Unable to record this meal</string>
+    <string name="error_pantry_changed">Your pantry changed on another device. It now shows the latest quantities; check them and try again.</string>
     <string name="error_search_recipes">Unable to search recipes</string>
     <string name="error_retrieve_recipes">Unable to retrieve recipes</string>
     <string name="error_load_this_recipe">Unable to load this recipe</string>

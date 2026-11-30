@@ -61,11 +61,12 @@ implementation rationale; it does not claim live deployment.
 
 ## Deployment and acceptance
 
-1. Apply `supabase/migrations/20261130010000_atomic_pantry_meals.sql` before using the new
-   meal-recording build. No live schema was changed during this task.
-2. Set the hosted Supabase password policy to minimum 8 characters and
-   `lower_upper_letters_digits_symbols`. The repository config now matches; it does not update
-   an already-running hosted project's settings. Verify reset flows use the same policy.
+1. Done November 29, 2026: `supabase/migrations/20261130010000_atomic_pantry_meals.sql` is
+   applied to the hosted project and recorded in its migration history. `commit_pantry_meal`
+   is executable by `authenticated` only and runs as security invoker.
+2. Done: the hosted Supabase password policy is minimum 8 characters and
+   `lower_upper_letters_digits_symbols`, matching the repository config (confirmed
+   November 29, 2026). Verify reset flows use the same policy.
 3. Run `supabase/tests/pantry_meals.sql` on a disposable migrated Supabase database.
    It checks stale snapshots, duplicate retry, increases/foreign IDs, rollback on write
    failure, successful deduction and owner isolation.

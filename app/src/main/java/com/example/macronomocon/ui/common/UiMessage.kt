@@ -37,6 +37,7 @@ enum class UiMessage(@param:StringRes val resourceId: Int) {
     ERROR_REMOVE_PANTRY_ITEMS(R.string.error_remove_pantry_items),
     ERROR_REMOVE_EXPIRED_ITEMS(R.string.error_remove_expired_items),
     ERROR_RECORD_THIS_MEAL(R.string.error_record_this_meal),
+    ERROR_PANTRY_CHANGED(R.string.error_pantry_changed),
     ERROR_SEARCH_RECIPES(R.string.error_search_recipes),
     ERROR_RETRIEVE_RECIPES(R.string.error_retrieve_recipes),
     ERROR_LOAD_THIS_RECIPE(R.string.error_load_this_recipe),
