@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -100,55 +102,52 @@ fun ProfileScreen(
                 }
             }
             item {
-                WarmButton(stringResource(R.string.browse_saved), onSaved, Modifier.fillMaxWidth())
-            }
-            item {
-                WarmButton(
-                    stringResource(R.string.edit_profile),
-                    {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WarmButton(
+                        stringResource(R.string.browse_saved),
+                        onSaved,
+                        Modifier.fillMaxWidth()
+                    )
+                    ProfileOutlinedButton(
+                        stringResource(R.string.edit_profile),
+                        enabled = !state.isLoading
+                    ) {
                         onDismiss()
                         editProfile = true
-                    },
-                    enabled = !state.isLoading
-                )
+                    }
+                }
             }
             if (liveAuth) {
                 item {
-                    Column {
-                        TextButton(onClick = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ProfileOutlinedButton(
+                            stringResource(R.string.change_email),
+                            enabled = !state.isLoading
+                        ) {
                             onDismiss()
                             onDismissNotice()
                             credential = "email"
-                        }, enabled = !state.isLoading) {
-                            Text(stringResource(R.string.change_email))
                         }
-                        TextButton(onClick = {
+                        ProfileOutlinedButton(
+                            stringResource(R.string.change_password),
+                            enabled = !state.isLoading
+                        ) {
                             onDismiss()
                             onDismissNotice()
                             credential = "password"
-                        }, enabled = !state.isLoading) {
-                            Text(stringResource(R.string.change_password))
                         }
-                        TextButton(onClick = {
-                            confirmDeletion = true
-                        }, enabled = !state.isLoading) {
-                            Text(
-                                stringResource(R.string.delete_account),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                }
-                item {
-                    OutlinedButton(
-                        onClick = onLogout,
-                        enabled = !state.isLoading,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary
+                        ProfileOutlinedButton(
+                            stringResource(R.string.auth_sign_out),
+                            enabled = !state.isLoading,
+                            onClick = onLogout
                         )
-                    ) {
-                        Text(stringResource(R.string.auth_sign_out))
+                        ProfileOutlinedButton(
+                            stringResource(R.string.delete_account),
+                            enabled = !state.isLoading,
+                            color = MaterialTheme.colorScheme.error
+                        ) {
+                            confirmDeletion = true
+                        }
                     }
                 }
             }
@@ -203,6 +202,25 @@ fun ProfileScreen(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun ProfileOutlinedButton(
+    text: String,
+    enabled: Boolean,
+    color: Color = MaterialTheme.colorScheme.primary,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, if (enabled) color else color.copy(alpha = 0.38f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
+    ) {
+        Text(text)
     }
 }
 

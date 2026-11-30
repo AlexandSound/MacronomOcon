@@ -68,7 +68,7 @@ class AccountViewModelTest {
     @Test
     fun registrationAwaitingConfirmationDoesNotPretendToSignIn() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
-        vm.register(" student@example.com ", "password123!").join()
+        vm.register(" student@example.com ", "Password123!").join()
         assertTrue(vm.uiState.value.data.registrationSubmitted)
         assertNull(vm.uiState.value.data.user)
         assertEquals("student@example.com", repository.email)
@@ -78,7 +78,7 @@ class AccountViewModelTest {
     fun registrationRejectionShowsSpecificReason() = runTest(dispatcher) {
         repository.registerFailure = AccountException(AccountException.Reason.EMAIL_RATE_LIMITED)
         val vm = AccountViewModel(repository)
-        vm.register("student@example.com", "password123!").join()
+        vm.register("student@example.com", "Password123!").join()
         assertEquals(UiMessage.ERROR_EMAIL_RATE_LIMITED, vm.uiState.value.errorMessage)
         assertTrue(!vm.uiState.value.data.registrationSubmitted)
     }
@@ -87,7 +87,7 @@ class AccountViewModelTest {
     fun unexpectedRegistrationFailureShowsGenericError() = runTest(dispatcher) {
         repository.registerFailure = IllegalStateException("Sensitive transport error")
         val vm = AccountViewModel(repository)
-        vm.register("student@example.com", "password123!").join()
+        vm.register("student@example.com", "Password123!").join()
         assertEquals(UiMessage.ERROR_REGISTER, vm.uiState.value.errorMessage)
     }
 
@@ -95,7 +95,7 @@ class AccountViewModelTest {
     fun autoConfirmedRegistrationLoadsUser() = runTest(dispatcher) {
         repository.autoConfirm = true
         val vm = AccountViewModel(repository)
-        vm.register("student@example.com", "password123!").join()
+        vm.register("student@example.com", "Password123!").join()
         assertEquals("id", vm.uiState.value.data.user?.userId)
     }
 
@@ -173,7 +173,7 @@ class AccountViewModelTest {
         val vm = AccountViewModel(repository)
         vm.logIn("old@example.com", "password123").join()
         repository.fail = true
-        vm.changePassword("new-password1!").join()
+        vm.changePassword("New-password1!").join()
         assertEquals(UiMessage.ERROR_UPDATE_PASSWORD, vm.uiState.value.errorMessage)
         assertNull(vm.uiState.value.data.notice)
     }
