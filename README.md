@@ -20,7 +20,7 @@ Spoonacular recipe and ingredient requests.
 **Before using meal recording:** deploy
 [`20261130010000_atomic_pantry_meals.sql`](supabase/migrations/20261130010000_atomic_pantry_meals.sql).
 Also configure the hosted Supabase password policy to require at least eight characters
-with letters, digits and symbols. Local configuration does not update hosted settings.
+with uppercase and lowercase letters, digits and symbols. Local configuration does not update hosted settings.
 
 ## Architecture
 

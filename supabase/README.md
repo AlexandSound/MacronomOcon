@@ -249,6 +249,6 @@ commits deductions in one transaction. A conflict leaves inventory unchanged; re
 pantry before retrying. Run `tests/pantry_meals.sql` against a disposable migrated database.
 The SQL test rolls back its fixtures and exercises RLS, invalid/stale input and rollback.
 
-The local Auth configuration now requires at least 8 characters and `letters_digits_symbols`.
+The local Auth configuration now requires at least 8 characters and `lower_upper_letters_digits_symbols`.
 Update the hosted project's Auth password policy separately; repository config does not
 change an existing hosted project. MFA and the SRS account-wide login lockout remain separate work.
