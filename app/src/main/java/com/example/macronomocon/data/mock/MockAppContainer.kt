@@ -83,6 +83,16 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
         override suspend fun savePantryItem(item: PantryItem) = Unit
         override suspend fun deletePantryItem(item: PantryItem) = Unit
 
+        override suspend fun commitMeal(
+            before: List<PantryItem>,
+            after: List<PantryItem>
+        ): List<PantryItem> = lock.withLock {
+            val owner = requireNotNull(user)
+            require(owner.pantry.items == before) { "Inventory changed" }
+            owner.replacePantryItems(after)
+            owner.pantry.items
+        }
+
         override suspend fun loadComments(recipeId: String): List<Comment> = lock.withLock {
             discussion.values.filter { it.recipeId == recipeId }.sortedBy { it.timestamp }
         }
@@ -142,10 +152,18 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
             }
             override suspend fun setFavorite(recipe: Recipe, value: Boolean) = lock.withLock {
                 val profile = requireNotNull(user)
-                user = if (value) profile.favorite(recipe) else profile.unfavorite(recipe)
+                user = profile.copy(
+                    favoriteRecipeIds = if (value) {
+                        profile.favoriteRecipeIds + recipe.recipeId
+                    } else {
+                        profile.favoriteRecipeIds - recipe.recipeId
+                    }
+                )
             }
             override suspend fun blockRecipe(recipeId: String) = lock.withLock {
-                user = requireNotNull(user).block(requireNotNull(catalog[recipeId]))
+                require(catalog.containsKey(recipeId))
+                val profile = requireNotNull(user)
+                user = profile.copy(blockedRecipeIds = profile.blockedRecipeIds + recipeId)
             }
             override suspend fun saveCustom(recipe: Recipe): Recipe = lock.withLock {
                 val saved = recipe.copy(recipeId = UUID.randomUUID().toString())

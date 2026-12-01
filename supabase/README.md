@@ -121,8 +121,8 @@ Favorites and blocks use `recipe_bookmarks`; Spoonacular recipe IDs are stored, 
 
 Remaining integration:
 
-- Pantry items persist to `pantry_items` through `SupabaseAccountRepository`. Recording a
-  meal writes each changed item separately; move deductions to an atomic server operation.
+- Pantry items persist through `SupabaseAccountRepository`. Meal deductions use the
+  atomic RPC described below; deploy its migration before testing the updated meal flow.
 - Barcode lookup uses Spoonacular's UPC endpoint and then ingredient search; Open Food Facts
   can replace or supplement it.
 - Spoonacular's free plan requires attribution; add it before publishing the app.
@@ -251,3 +251,16 @@ A second account's rows must remain. Verify failed/expired JWT requests return 4
 profile/preferences survive app restart, changing diets/cuisines changes outgoing recipe
 filters, password changes permit signing in with the new password, and email changes
 follow the project's confirmation policy.
+
+
+## Atomic pantry meals
+
+Apply `migrations/20261130010000_atomic_pantry_meals.sql` before running the updated Android
+meal flow. `commit_pantry_meal` checks the authenticated owner's expected snapshot and
+commits deductions in one transaction. A conflict leaves inventory unchanged; reload the
+pantry before retrying. Run `tests/pantry_meals.sql` against a disposable migrated database.
+The SQL test rolls back its fixtures and exercises RLS, invalid/stale input and rollback.
+
+The local Auth configuration now requires at least 8 characters and `lower_upper_letters_digits_symbols`.
+Update the hosted project's Auth password policy separately; repository config does not
+change an existing hosted project. MFA and the SRS account-wide login lockout remain separate work.

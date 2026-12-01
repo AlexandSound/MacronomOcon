@@ -1,0 +1,11 @@
+<resources>
+    <string name="recommend_from_pantry">Recommend recipe from pantry</string>
+    <string name="tools_needed">Tools needed</string>
+    <string name="tools_not_provided">Tools not listed by the recipe provider.</string>
+    <string name="invalid_ingredient_query">Enter 1–100 characters without control characters.</string>
+    <string name="invalid_stock_input">Enter a positive decimal quantity, a unit of 1–30 characters, and whole days from 0–3650.</string>
+    <string name="expiry_channel">Pantry expiration reminders</string>
+    <string name="expiry_notification_title">Use these ingredients soon</string>
+    <string name="expiry_notification_item">%1$s — expires %2$s</string>
+    <string name="notifications_permission_denied">Notifications are off for this app. You can enable them in Android settings.</string>
+</resources>

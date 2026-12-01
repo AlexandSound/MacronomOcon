@@ -4,7 +4,7 @@
     <string name="auth_create_account">Create account</string>
     <string name="auth_email">Email</string>
     <string name="auth_password">Password</string>
-    <string name="auth_password_hint">Use at least 8 characters.</string>
+    <string name="auth_password_hint">Use at least 8 characters with uppercase and lowercase letters, a number, and a symbol.</string>
     <string name="auth_check_email">If confirmation is required, check your email and confirm your address, then return here to sign in.</string>
     <string name="auth_have_account">Already have an account? Sign in</string>
     <string name="auth_continue_with_google">Continue with Google</string>

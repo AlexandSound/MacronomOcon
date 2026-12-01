@@ -4,9 +4,13 @@ import com.example.macronomocon.data.api.RecipeApiClient
 import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.MealType
+import com.example.macronomocon.domain.model.Pantry
+import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.RecipeIngredient
+import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
+import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -24,6 +28,7 @@ class RecipeRepositoryTest {
     private val custom = allowed.copy(recipeId = "3f2b8c1e-6a4d-4e0f-9b7a-2c5d8e1f0a3b")
     private var received = emptyList<Ingredient>()
     private var requestCount = 0
+    private var results = listOf(allowed, blocked, allowed)
     private var receivedPreferences = UserPreferences()
     private val apiRequested = mutableListOf<String>()
     private val api = object : RecipeApiClient {
@@ -34,7 +39,7 @@ class RecipeRepositoryTest {
             requestCount++
             received = items
             receivedPreferences = preferences
-            return listOf(allowed, blocked, allowed)
+            return results
         }
         override suspend fun searchRecipes(
             query: String,
@@ -66,6 +71,61 @@ class RecipeRepositoryTest {
             "https://example.com/recipes/$recipeId"
     }
     private val repository = RecipeRepository(api, storage)
+
+    @Test
+    fun fullPantryRecommendationsExcludeIncompleteInsufficientExpiredAndWrongUnits() = runTest {
+        val today = LocalDate.of(2026, 11, 29)
+        val user = User(
+            "u",
+            "",
+            "",
+            pantry = Pantry(
+                listOf(
+                    PantryItem(rice, 150.0, "g", today)
+                )
+            )
+        )
+        results = listOf(
+            allowed,
+            allowed.copy(
+                recipeId = "too-much",
+                requirements = listOf(RecipeIngredient(rice, 200.0, "g"))
+            ),
+            allowed.copy(
+                recipeId = "cups",
+                requirements = listOf(RecipeIngredient(rice, 1.0, "cup"))
+            ),
+            allowed.copy(recipeId = "partial", requirementsComplete = false),
+            blocked
+        )
+        val repository = RecipeRepository(api, storage)
+        assertEquals(listOf(allowed), repository.recommendFromPantry(user, today))
+        assertTrue(repository.recommendFromPantry(user, today.plusDays(1)).isEmpty())
+    }
+
+    @Test
+    fun favoritesArePrioritizedAndUnfavoritingRestoresProviderOrder() = runTest {
+        val today = LocalDate.of(2026, 11, 29)
+        val favorite = allowed.copy(recipeId = "favorite")
+        results = listOf(allowed, favorite)
+        val user = User(
+            "u",
+            "",
+            "",
+            favoriteRecipeIds = setOf("favorite"),
+            pantry = Pantry(
+                listOf(
+                    PantryItem(rice, 200.0, "g", today)
+                )
+            )
+        )
+        val repository = RecipeRepository(api, storage)
+        assertEquals(listOf(favorite, allowed), repository.recommendFromPantry(user, today))
+        assertEquals(
+            results,
+            repository.recommendFromPantry(user.copy(favoriteRecipeIds = emptySet()), today)
+        )
+    }
 
     @Test
     fun ingredientRecommendationsDeduplicateInputAndExcludeBlockedRecipes() = runTest {

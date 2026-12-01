@@ -2,6 +2,7 @@ package com.example.macronomocon.ui.account
 
 import com.example.macronomocon.data.mock.MockAppContainer
 import com.example.macronomocon.data.mock.MockSeed
+import com.example.macronomocon.data.notifications.PantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.domain.model.Comment
@@ -50,10 +51,28 @@ class AccountCommentImagesTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private suspend fun loaded(store: CommentImageStore? = images) =
-        AccountViewModel(repository, store).also {
+        AccountViewModel(repository, images = store).also {
             it.loadAccount().join()
             it.loadComments("recipe-1").join()
         }
+
+    @Test
+    fun remindersAndPhotoUploadsWorkInTheSameAccountSession() = runTest(dispatcher) {
+        val scheduled = mutableListOf<String?>()
+        val vm = AccountViewModel(
+            repository,
+            reminders = PantryReminders { scheduled += it?.userId },
+            images = images
+        )
+        vm.loadAccount().join()
+        vm.loadComments("recipe-1").join()
+        vm.publishComment("Photo", photoUri = "content://media/picker/1").join()
+        assertEquals("me", scheduled.last())
+        assertEquals(published.single(), requireNotNull(vm.user).comments.single())
+        vm.logOut().join()
+        assertNull(scheduled.last())
+        assertNull(vm.user)
+    }
 
     @Test
     fun photoIsUploadedBeforeTheCommentIsPublishedWithItsUrl() = runTest(dispatcher) {

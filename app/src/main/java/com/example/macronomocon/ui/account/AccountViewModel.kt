@@ -1,11 +1,13 @@
 package com.example.macronomocon.ui.account
 
 import androidx.lifecycle.viewModelScope
+import com.example.macronomocon.data.notifications.PantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.domain.model.AccountException
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
+import com.example.macronomocon.domain.model.PasswordPolicy
 import com.example.macronomocon.domain.model.RecipePreferences
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
@@ -25,6 +27,7 @@ data class AccountState(
 
 class AccountViewModel(
     private val repository: AccountRepository,
+    private val reminders: PantryReminders = PantryReminders.NONE,
     private val images: CommentImageStore? = null
 ) : StateViewModel<AccountState>(AccountState()) {
     val user: User? get() = data.user
@@ -32,7 +35,10 @@ class AccountViewModel(
 
     init {
         viewModelScope.launch {
-            repository.signedOutEvents.collect { updateData { AccountState() } }
+            repository.signedOutEvents.collect {
+                reminders.synchronize(null)
+                updateData { AccountState() }
+            }
         }
         viewModelScope.launch {
             repository.signedInEvents.collect { loadAccount() }
@@ -41,6 +47,7 @@ class AccountViewModel(
 
     fun loadAccount() = action(UiMessage.ERROR_LOAD_YOUR_ACCOUNT) {
         val user = mergeSession(repository.findUser())
+        reminders.synchronize(user)
         updateData { it.copy(user = user) }
     }
 
@@ -48,8 +55,10 @@ class AccountViewModel(
         UiMessage.ERROR_REGISTER,
         { (it as? AccountException)?.reason?.let(::registrationError) }
     ) {
+        require(PasswordPolicy.isValid(password)) { "Invalid password" }
         repository.register(email.trim(), password)
         val user = mergeSession(repository.findUser())
+        reminders.synchronize(user)
         updateData { it.copy(registrationSubmitted = true, user = user) }
     }
 
@@ -64,6 +73,7 @@ class AccountViewModel(
 
     fun logIn(email: String, password: String) = action(UiMessage.ERROR_SIGN_IN) {
         val result = repository.authenticate(email.trim(), password)
+        reminders.synchronize((result as? AuthenticationResult.SignedIn)?.user)
         updateData {
             when (result) {
                 is AuthenticationResult.SignedIn -> AccountState(user = result.user)
@@ -78,11 +88,13 @@ class AccountViewModel(
 
     fun verifyOtp(code: String) = action(UiMessage.ERROR_VERIFY_THE_CODE) {
         val user = repository.verifyOtp(code.trim())
+        reminders.synchronize(user)
         updateData { AccountState(user) }
     }
 
     fun logOut() = action(UiMessage.ERROR_SIGN_OUT) {
         repository.signOut()
+        reminders.synchronize(null)
         updateData { AccountState() }
     }
 
@@ -90,11 +102,13 @@ class AccountViewModel(
         require(user.displayName.isNotBlank())
         RecipePreferences.from(user.preferences)
         val saved = mergeSession(repository.saveUser(user))
+        reminders.synchronize(saved)
         updateData { it.copy(user = saved) }
     }
 
     fun updatePreferences(preferences: UserPreferences) = action(UiMessage.ERROR_SAVE_PREFERENCES) {
         val saved = mergeSession(repository.savePreferences(preferences))
+        reminders.synchronize(saved)
         updateData { it.copy(user = saved) }
     }
 
@@ -123,7 +137,7 @@ class AccountViewModel(
         { (it as? AccountException)?.reason?.let(::registrationError) }
     ) {
         clearNotice()
-        require(password.isNotBlank())
+        require(PasswordPolicy.isValid(password))
         repository.updatePassword(password)
         updateData { it.copy(notice = UiMessage.PASSWORD_UPDATED) }
     }
@@ -138,6 +152,9 @@ class AccountViewModel(
         }
     }
 
+    fun commentsForRecipe(recipeId: String): List<Comment> =
+        data.user?.comments.orEmpty().filter { it.recipeId == recipeId }.sortedBy { it.timestamp }
+
     /** Loads every user's comments on [recipeId] into the signed-in [User]. */
     fun loadComments(recipeId: String) = action(UiMessage.ERROR_LOAD_COMMENTS) {
         requireNotNull(data.user)
@@ -145,7 +162,15 @@ class AccountViewModel(
         updateData { it.copy(commentRecipeId = recipeId) }
         val shared = repository.loadComments(recipeId)
         updateData { state ->
-            state.copy(user = state.user?.showComments(recipeId, shared))
+            require(shared.all { it.recipeId == recipeId })
+            state.copy(
+                user = state.user?.let { user ->
+                    user.copy(
+                        comments =
+                        user.comments.filterNot { it.recipeId == recipeId } + shared
+                    )
+                }
+            )
         }
     }
 
@@ -158,25 +183,54 @@ class AccountViewModel(
             require(text.isNotBlank() || !imageUrl.isNullOrBlank() || !photoUri.isNullOrBlank())
             val uploadedUrl = photoUri?.let { requireNotNull(images).upload(it) } ?: imageUrl
             val published = repository.publishComment(recipeId, text.trim(), uploadedUrl)
-            updateData { it.copy(user = requireNotNull(it.user).publishComment(published)) }
+            updateData { state ->
+                val user = requireNotNull(state.user)
+                require(published.isAuthor(user))
+                state.copy(
+                    user = user.copy(
+                        comments =
+                        user.comments.filterNot { it.commentId == published.commentId } + published
+                    )
+                )
+            }
         }
 
     fun deleteComment(comment: Comment) = action(UiMessage.ERROR_DELETE_THIS_COMMENT) {
         // Validates authorship before the request; the server enforces it again.
-        requireNotNull(data.user).deleteComment(comment.commentId)
+        require(comment.isAuthor(requireNotNull(data.user)))
         repository.deleteComment(comment)
-        updateData { it.copy(user = requireNotNull(it.user).deleteComment(comment.commentId)) }
+        updateData { state ->
+            val user = requireNotNull(state.user)
+            state.copy(
+                user = user.copy(
+                    comments = user.comments.filterNot {
+                        it.commentId == comment.commentId
+                    }
+                )
+            )
+        }
     }
 
     fun likeComment(comment: Comment) = action(UiMessage.ERROR_LIKE_THIS_COMMENT) {
         // Rejects self-likes before the request; the server enforces it again.
-        requireNotNull(data.user).likeComment(comment.commentId)
+        require(!comment.isAuthor(requireNotNull(data.user)))
         val liked = repository.likeComment(comment)
-        updateData { it.copy(user = requireNotNull(it.user).likeComment(liked)) }
+        updateData { state ->
+            val user = requireNotNull(state.user)
+            require(!liked.isAuthor(user) && user.userId in liked.likedByUserIds)
+            state.copy(
+                user = user.copy(
+                    comments = user.comments.map {
+                        if (it.commentId == liked.commentId) liked else it
+                    }
+                )
+            )
+        }
     }
 
     fun deleteAccount() = action(UiMessage.ERROR_DELETE_YOUR_ACCOUNT) {
         repository.deleteUser()
+        reminders.synchronize(null)
         updateData { AccountState() }
     }
 }

@@ -2,8 +2,11 @@ package com.example.macronomocon.data.repository
 
 import com.example.macronomocon.data.api.RecipeApiClient
 import com.example.macronomocon.domain.model.Ingredient
+import com.example.macronomocon.domain.model.Pantry
 import com.example.macronomocon.domain.model.Recipe
+import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
+import java.time.LocalDate
 
 class RecipeRepository(
     private val api: RecipeApiClient,
@@ -29,6 +32,16 @@ class RecipeRepository(
                 preferences
             )
         )
+    }
+
+    /** Full-pantry recommendations require all quantities in matching units; ranking is stable. */
+    suspend fun recommendFromPantry(user: User, today: LocalDate = LocalDate.now()): List<Recipe> {
+        val stock = Pantry(user.pantry.items)
+        val ingredients = stock.items.filter { !it.isExpired(today) && it.quantity > 0 }
+            .map { it.ingredient }
+        return findByIngredients(ingredients, user.preferences)
+            .filter { stock.hasIngredients(it, today) && it.hasRequiredInfo() }
+            .sortedByDescending { it.recipeId in user.favoriteRecipeIds }
     }
 
     suspend fun findById(recipeId: String): Recipe = if (Recipe.isCustomId(recipeId)) {

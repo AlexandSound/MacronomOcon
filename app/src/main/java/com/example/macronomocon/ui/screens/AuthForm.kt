@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.macronomocon.R
+import com.example.macronomocon.domain.model.PasswordPolicy
 import com.example.macronomocon.ui.account.AccountState
 import com.example.macronomocon.ui.common.ViewState
 
@@ -45,7 +46,7 @@ fun AuthForm(
     var registering by rememberSaveable { mutableStateOf(false) }
     val valid = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() &&
         password.isNotEmpty() &&
-        (!registering || password.length >= 8)
+        (!registering || PasswordPolicy.isValid(password))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             stringResource(if (registering) R.string.auth_create_account else R.string.auth_sign_in)

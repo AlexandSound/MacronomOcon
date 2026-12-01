@@ -105,6 +105,13 @@ fun RecipeDetailScreen(
                 )
             }
         }
+        item {
+            Text(stringResource(R.string.tools_needed), style = MaterialTheme.typography.titleLarge)
+            Text(
+                recipe.toolsNeeded.takeIf { it.isNotEmpty() }?.joinToString(", ")
+                    ?: stringResource(R.string.tools_not_provided)
+            )
+        }
         item { HorizontalDivider() }
         item {
             Text(stringResource(R.string.method_title), style = MaterialTheme.typography.titleLarge)

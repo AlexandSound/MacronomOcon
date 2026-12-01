@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.example.macronomocon.BuildConfig
 import com.example.macronomocon.data.api.CachingRecipeApiClient
+import com.example.macronomocon.data.notifications.WorkManagerPantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.data.repository.IngredientRepository
@@ -25,6 +26,7 @@ import io.github.jan.supabase.auth.handleDeeplinks
  * [SupabaseAccountRepository].
  */
 class AuthAppContainer(private val context: Context) : AppContainer {
+    override val reminders by lazy { WorkManagerPantryReminders(context) }
     override val liveAuth = true
     override val authConfigured = BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
 

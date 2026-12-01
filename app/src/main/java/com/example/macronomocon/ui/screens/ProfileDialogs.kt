@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.macronomocon.R
+import com.example.macronomocon.domain.model.PasswordPolicy
 import com.example.macronomocon.domain.model.RecipePreferences
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.ui.account.AccountState
@@ -34,7 +35,6 @@ import kotlinx.coroutines.launch
 private object ProfileLimits {
     const val DISPLAY_NAME = 100
     const val PREFERENCE_TEXT = 500
-    const val MIN_PASSWORD = 6
 }
 
 private fun entries(text: String): List<String> =
@@ -162,7 +162,7 @@ internal fun ChangeCredentialDialog(
     val busy = state.isLoading || submitting
     val scope = rememberCoroutineScope()
     val valid = if (passwordMode) {
-        value.length >= ProfileLimits.MIN_PASSWORD && value == confirmation
+        PasswordPolicy.isValid(value) && value == confirmation
     } else {
         android.util.Patterns.EMAIL_ADDRESS.matcher(value.trim()).matches() &&
             !value.trim().equals(state.data.user?.email, ignoreCase = true)

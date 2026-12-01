@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory as buildViewModelFactory
+import com.example.macronomocon.data.notifications.PantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.data.repository.IngredientRepository
@@ -19,6 +20,7 @@ import com.example.macronomocon.ui.recipe.RecipeViewModel
 interface AppContainer {
     val liveAuth: Boolean get() = false
     val authConfigured: Boolean get() = true
+    val reminders: PantryReminders get() = PantryReminders.NONE
     val accounts: AccountRepository
     val ingredients: IngredientRepository
     val recipes: RecipeRepository
@@ -36,7 +38,7 @@ interface AppContainer {
 /** Factory pattern: the only place ViewModels are constructed, with dependencies injected. */
 fun AppContainer.viewModelFactory(currentUser: () -> User? = { null }): ViewModelProvider.Factory =
     buildViewModelFactory {
-        initializer { AccountViewModel(accounts, commentImages) }
+        initializer { AccountViewModel(accounts, reminders = reminders, images = commentImages) }
         initializer {
             PantryViewModel(
                 currentUser,

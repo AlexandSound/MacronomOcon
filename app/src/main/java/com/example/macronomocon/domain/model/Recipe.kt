@@ -11,7 +11,8 @@ data class Recipe(
     val cuisine: String,
     val toolsNeeded: List<String>,
     val requirements: List<RecipeIngredient> = emptyList(),
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    val requirementsComplete: Boolean = true
 ) {
     companion object {
         /** Recipes with a total time under this many minutes count as quick. */
@@ -28,6 +29,24 @@ data class Recipe(
     init {
         require(prepTime >= 0 && cookTime >= 0)
         require(prepTime.toLong() + cookTime <= Int.MAX_VALUE)
+    }
+
+    /** Index-based edits support repeated ingredients, e.g. in a sauce and filling. */
+    fun addIngredient(requirement: RecipeIngredient): Recipe =
+        copy(requirements = requirements + requirement)
+
+    fun updateIngredient(index: Int, requirement: RecipeIngredient): Recipe {
+        require(index in requirements.indices) { "Unknown recipe ingredient" }
+        return copy(
+            requirements = requirements.mapIndexed { i, existing ->
+                if (i == index) requirement else existing
+            }
+        )
+    }
+
+    fun removeIngredient(index: Int): Recipe {
+        require(index in requirements.indices) { "Unknown recipe ingredient" }
+        return copy(requirements = requirements.filterIndexed { i, _ -> i != index })
     }
 
     fun totalTime(): Int = prepTime + cookTime

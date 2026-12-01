@@ -35,6 +35,10 @@ interface AccountRepository {
     suspend fun savePantryItem(item: PantryItem)
     suspend fun deletePantryItem(item: PantryItem)
 
+    /** Commits a User-planned deduction only if persisted inventory still matches [before]. */
+    suspend fun commitMeal(before: List<PantryItem>, after: List<PantryItem>): List<PantryItem> =
+        error("Atomic meal persistence is not available")
+
     /**
      * Comments are shared by every signed-in user. The server assigns comment IDs, author names,
      * and timestamps, and enforces that only authors delete and that likes are unique and never
