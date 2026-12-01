@@ -39,6 +39,13 @@ Units are matched without guessed conversions. Daily WorkManager reminders use
 persisted pantry data and respect account preferences, permissions and sign-out.
 Background delivery is best effort.
 
+Custom recipe create/list/find/update operations use Supabase user storage. UUID recipe
+IDs route to that storage; provider IDs still route to Spoonacular.
+
+Comment photo uploads use Supabase Storage through `AccountViewModel.publishComment(text,
+photoUri = ...)`. Existing image URLs and text-only comments remain supported. The photo
+picker/display, storage cleanup, and custom recipe screens remain follow-up work.
+
 ## Checks
 
 ```sh
@@ -52,9 +59,11 @@ macOS, prefix Gradle commands with
 
 ## Status and follow-up
 
-Local validation passed: 91 unit tests, debug build, ktlint and Android lint, plus
-atomic-meal SQL regression tests. Hosted migration/password-policy rollout, real-device
-notifications and cross-device/concurrent meal checks remain pending.
+Merge validation passed: 123 unit tests, debug build, ktlint, Android lint (warnings
+only), and Android test compilation. SQL regression tests were not rerun for this merge.
+PR #9 reports the hosted migration and password policy are deployed; that deployment
+was not independently verified here. Real-device notifications and cross-device/concurrent
+meal checks remain pending.
 
 See the [Trello implementation review](docs/danny-trello-review.md) for card-level
 acceptance checks and the [Deliverable 3 audit](docs/deliverable-3-review.md) for

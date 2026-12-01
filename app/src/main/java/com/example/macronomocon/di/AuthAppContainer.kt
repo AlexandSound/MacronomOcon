@@ -6,6 +6,7 @@ import com.example.macronomocon.BuildConfig
 import com.example.macronomocon.data.api.CachingRecipeApiClient
 import com.example.macronomocon.data.notifications.WorkManagerPantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
+import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.data.repository.IngredientRepository
 import com.example.macronomocon.data.repository.RecipeRepository
 import com.example.macronomocon.data.scanner.BarcodeScanner
@@ -13,6 +14,7 @@ import com.example.macronomocon.data.scanner.GoogleCodeScanner
 import com.example.macronomocon.data.supabase.SpoonacularApiClient
 import com.example.macronomocon.data.supabase.SpoonacularIngredientApiFactory
 import com.example.macronomocon.data.supabase.SupabaseAccountRepository
+import com.example.macronomocon.data.supabase.SupabaseCommentImageStore
 import com.example.macronomocon.data.supabase.SupabaseConnectionFactory
 import com.example.macronomocon.data.supabase.SupabaseRecipeUserData
 import io.github.jan.supabase.auth.handleDeeplinks
@@ -41,6 +43,9 @@ class AuthAppContainer(private val context: Context) : AppContainer {
     }
     override val recipes by lazy {
         RecipeRepository(CachingRecipeApiClient(spoonacular), SupabaseRecipeUserData(connection))
+    }
+    override val commentImages: CommentImageStore by lazy {
+        SupabaseCommentImageStore(client, context.contentResolver)
     }
 
     override fun barcodeScanner(): BarcodeScanner = GoogleCodeScanner(context)

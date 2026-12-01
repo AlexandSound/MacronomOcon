@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory as buildViewModelFactory
 import com.example.macronomocon.data.notifications.PantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
+import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.data.repository.IngredientRepository
 import com.example.macronomocon.data.repository.RecipeRepository
 import com.example.macronomocon.data.scanner.BarcodeScanner
@@ -24,6 +25,9 @@ interface AppContainer {
     val ingredients: IngredientRepository
     val recipes: RecipeRepository
 
+    /** Null when photo uploads are unavailable; the comment composer then hides the photo picker. */
+    val commentImages: CommentImageStore? get() = null
+
     /** Factory method: each caller receives, owns, and closes its own scanner. */
     fun barcodeScanner(): BarcodeScanner
 
@@ -34,7 +38,7 @@ interface AppContainer {
 /** Factory pattern: the only place ViewModels are constructed, with dependencies injected. */
 fun AppContainer.viewModelFactory(currentUser: () -> User? = { null }): ViewModelProvider.Factory =
     buildViewModelFactory {
-        initializer { AccountViewModel(accounts, reminders) }
+        initializer { AccountViewModel(accounts, reminders = reminders, images = commentImages) }
         initializer {
             PantryViewModel(
                 currentUser,

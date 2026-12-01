@@ -3,6 +3,7 @@ package com.example.macronomocon.ui.account
 import androidx.lifecycle.viewModelScope
 import com.example.macronomocon.data.notifications.PantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
+import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.domain.model.AccountException
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
@@ -26,9 +27,11 @@ data class AccountState(
 
 class AccountViewModel(
     private val repository: AccountRepository,
-    private val reminders: PantryReminders = PantryReminders.NONE
+    private val reminders: PantryReminders = PantryReminders.NONE,
+    private val images: CommentImageStore? = null
 ) : StateViewModel<AccountState>(AccountState()) {
     val user: User? get() = data.user
+    val canAttachPhotos: Boolean get() = images != null
 
     init {
         viewModelScope.launch {
@@ -171,12 +174,15 @@ class AccountViewModel(
         }
     }
 
-    fun publishComment(text: String, imageUrl: String? = null) =
+    /** Accepts an existing image URL or uploads a local picker URI before publishing. */
+    fun publishComment(text: String, imageUrl: String? = null, photoUri: String? = null) =
         action(UiMessage.ERROR_PUBLISH_THIS_COMMENT) {
             val recipeId = requireNotNull(data.commentRecipeId)
             requireNotNull(data.user)
-            require(text.isNotBlank() || !imageUrl.isNullOrBlank())
-            val published = repository.publishComment(recipeId, text.trim(), imageUrl)
+            require(imageUrl == null || photoUri == null)
+            require(text.isNotBlank() || !imageUrl.isNullOrBlank() || !photoUri.isNullOrBlank())
+            val uploadedUrl = photoUri?.let { requireNotNull(images).upload(it) } ?: imageUrl
+            val published = repository.publishComment(recipeId, text.trim(), uploadedUrl)
             updateData { state ->
                 val user = requireNotNull(state.user)
                 require(published.isAuthor(user))
