@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -52,8 +53,10 @@ import com.example.macronomocon.R
 import com.example.macronomocon.di.AppContainer
 import com.example.macronomocon.di.viewModelFactory
 import com.example.macronomocon.domain.model.Recipe
+import com.example.macronomocon.domain.model.UserPreferences
 import com.example.macronomocon.ui.account.AccountViewModel
-import com.example.macronomocon.ui.comment.CommentViewModel
+import com.example.macronomocon.ui.account.CommentState
+import com.example.macronomocon.ui.common.ViewState
 import com.example.macronomocon.ui.components.StateFeedback
 import com.example.macronomocon.ui.pantry.PantryViewModel
 import com.example.macronomocon.ui.recipe.RecipeViewModel
@@ -103,20 +106,32 @@ fun MacronomoconApp(container: AppContainer) {
 
 @Composable
 private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
-    val factory = remember(container) { container.viewModelFactory() }
+    val factory = remember(container, account) {
+        container.viewModelFactory { account.uiState.value.data.user }
+    }
     val pantry: PantryViewModel = viewModel(factory = factory)
     val recipes: RecipeViewModel = viewModel(factory = factory)
     val kitchenRecipes: RecipeViewModel =
         viewModel(key = Destination.KITCHEN.name, factory = factory)
-    val comments: CommentViewModel = viewModel(factory = factory)
     val pantryState by pantry.uiState.collectAsStateWithLifecycle()
     val recipeState by recipes.uiState.collectAsStateWithLifecycle()
     val kitchenRecipeState by kitchenRecipes.uiState.collectAsStateWithLifecycle()
     val accountState by account.uiState.collectAsStateWithLifecycle()
     val favoriteIds = accountState.data.user?.favoriteRecipeIds.orEmpty()
-    val commentState by comments.uiState.collectAsStateWithLifecycle()
+    val commentRecipeId = accountState.data.commentRecipeId
+    val commentState = ViewState(
+        CommentState(
+            commentRecipeId,
+            commentRecipeId?.let {
+                accountState.data.user?.loadComments(it)
+            }.orEmpty()
+        ),
+        accountState.isLoading,
+        accountState.errorMessage
+    )
     var destination by rememberSaveable { mutableStateOf(Destination.KITCHEN) }
     var filter by rememberSaveable { mutableStateOf(RecipeFilter.ALL) }
+    var recipeQuery by rememberSaveable { mutableStateOf("") }
     // Keep the selected recipe ID across recreation.
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showAdd by rememberSaveable { mutableStateOf(false) }
@@ -127,11 +142,16 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
     fun recommendations() {
         val ingredients = pantry.uiState.value.data.items
             .filter { !it.isExpired() && it.quantity > 0 }.map { it.ingredient }
-        kitchenRecipes.findRecipes(ingredients)
+        val preferences = account.uiState.value.data.user?.preferences ?: UserPreferences()
+        kitchenRecipes.findRecipes(ingredients, preferences)
         if (filter == RecipeFilter.SAVED) {
             recipes.loadSaved(account.uiState.value.data.user?.favoriteRecipeIds.orEmpty())
         } else {
-            recipes.findRecipes(ingredients)
+            if (recipeQuery.isBlank()) {
+                recipes.findRecipes(ingredients, preferences)
+            } else {
+                recipes.search(recipeQuery, preferences)
+            }
         }
     }
     fun navigate(next: Destination) {
@@ -142,14 +162,14 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
         detailKey = recipe.recipeId
     }
 
-    LaunchedEffect(container) {
+    LaunchedEffect(container, accountState.data.user?.preferences) {
         pantry.loadPantry().join()
         recommendations()
     }
     LaunchedEffect(detailKey) {
         detailKey?.let {
             recipes.loadRecipe(it)
-            comments.loadComments(it)
+            account.loadComments(it)
         }
     }
     BackHandler(enabled = detailKey != null || destination != Destination.KITCHEN) {
@@ -205,12 +225,12 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                         }
                                     },
                                     onPublish = {
-                                        comments.publishComment(it).join()
-                                        comments.uiState.value.errorMessage == null
-                                    }, onLike = { comments.likeComment(it) },
+                                        account.publishComment(it).join()
+                                        account.uiState.value.errorMessage == null
+                                    }, onLike = { account.likeComment(it) },
                                     onDelete = {
-                                        comments.deleteComment(it)
-                                    }, onDismissError = comments::clearError
+                                        account.deleteComment(it)
+                                    }, onDismissError = account::clearError
                                 )
                             }
                         }
@@ -250,7 +270,8 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                         }
                                     },
                                     {
-                                        if (it.isBlank()) recommendations() else recipes.search(it)
+                                        recipeQuery = it
+                                        recommendations()
                                     },
                                     ::openRecipe,
                                     recipes::clearError
@@ -273,7 +294,34 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                     },
                                     account::clearError,
                                     liveAuth = container.liveAuth,
-                                    onLogout = account::logOut
+                                    onLogout = account::logOut,
+                                    onDeleteAccount = account::deleteAccount,
+                                    onUpdateAccount = { draft ->
+                                        val current = account.uiState.value.data.user
+                                        if (current == null) {
+                                            false
+                                        } else {
+                                            account.updateAccount(
+                                                current.copy(
+                                                    displayName = draft.displayName,
+                                                    preferences = draft.preferences.copy(
+                                                        notificationsEnabled =
+                                                        current.preferences.notificationsEnabled
+                                                    )
+                                                )
+                                            ).join()
+                                            account.uiState.value.errorMessage == null
+                                        }
+                                    },
+                                    onChangeEmail = {
+                                        account.changeEmail(it).join()
+                                        account.uiState.value.errorMessage == null
+                                    },
+                                    onChangePassword = {
+                                        account.changePassword(it).join()
+                                        account.uiState.value.errorMessage == null
+                                    },
+                                    onDismissNotice = account::clearNotice
                                 )
                             }
                         }
@@ -358,13 +406,20 @@ private fun KitchenTopBar(showBack: Boolean, onBack: () -> Unit) {
 
 @Composable
 private fun KitchenBottomBar(selected: Destination, onSelect: (Destination) -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
         Destination.entries.forEach { destination ->
             NavigationBarItem(
                 selected = destination == selected,
                 onClick = { onSelect(destination) },
                 icon = { Icon(painterResource(destination.icon), contentDescription = null) },
-                label = { Text(stringResource(destination.label)) }
+                label = { Text(stringResource(destination.label)) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             )
         }
     }

@@ -1,14 +1,16 @@
-package com.example.macronomocon.ui.comment
+package com.example.macronomocon.ui.account
 
+import com.example.macronomocon.data.mock.MockAppContainer
+import com.example.macronomocon.data.mock.MockSeed
+import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.data.repository.CommentImageStore
-import com.example.macronomocon.data.repository.CommentRepository
 import com.example.macronomocon.domain.model.Comment
+import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.ui.common.UiMessage
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -18,17 +20,21 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class CommentViewModelTest {
+class AccountCommentImagesTest {
     private val dispatcher = StandardTestDispatcher()
     private val published = mutableListOf<Comment>()
-    private val repository = object : CommentRepository {
-        override suspend fun findByRecipe(recipeId: String): List<Comment> = emptyList()
-        override suspend fun publish(recipeId: String, text: String, imageUrl: String?): Comment =
-            Comment("c${published.size}", recipeId, "me", text, imageUrl).also { published += it }
-        override suspend fun delete(commentId: String) = Unit
-        override suspend fun like(commentId: String): Comment = error("unused")
-    }
     private val uploaded = mutableListOf<String>()
+    private val base = MockAppContainer(
+        MockSeed(User("me", "me@example.com", "Me"), emptyList(), emptyList(), emptyList())
+    ).accounts
+    private val repository = object : AccountRepository by base {
+        override suspend fun publishComment(
+            recipeId: String,
+            text: String,
+            imageUrl: String?
+        ): Comment = Comment("c${published.size}", recipeId, "me", text, imageUrl)
+            .also { published += it }
+    }
     private var upload: suspend (String) -> String = {
         uploaded += it
         "https://cdn.example.com/comment-images/me/1.jpg"
@@ -44,16 +50,20 @@ class CommentViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private suspend fun loaded(store: CommentImageStore? = images) =
-        CommentViewModel(repository, store).also { it.loadComments("recipe-1").join() }
+        AccountViewModel(repository, store).also {
+            it.loadAccount().join()
+            it.loadComments("recipe-1").join()
+        }
 
     @Test
     fun photoIsUploadedBeforeTheCommentIsPublishedWithItsUrl() = runTest(dispatcher) {
         val vm = loaded()
-        vm.publishComment("  Toast the spices  ", "content://media/picker/1").join()
+        vm.publishComment("  Toast the spices  ", photoUri = "content://media/picker/1").join()
         assertEquals(listOf("content://media/picker/1"), uploaded)
-        val comment = vm.uiState.value.data.comments.single()
+        val comment = requireNotNull(vm.user).comments.single()
         assertEquals("Toast the spices", comment.text)
         assertEquals("https://cdn.example.com/comment-images/me/1.jpg", comment.imageUrl)
+        assertEquals(published.single(), comment)
     }
 
     @Test
@@ -65,11 +75,27 @@ class CommentViewModelTest {
     }
 
     @Test
+    fun existingImageUrlsRemainSupportedWithoutUploading() = runTest(dispatcher) {
+        val vm = loaded()
+        vm.publishComment("", imageUrl = "https://example.com/photo.jpg").join()
+        assertTrue(uploaded.isEmpty())
+        assertEquals("https://example.com/photo.jpg", published.single().imageUrl)
+    }
+
+    @Test
+    fun photoOnlyCommentsAreSupported() = runTest(dispatcher) {
+        val vm = loaded()
+        vm.publishComment("", photoUri = "content://media/picker/1").join()
+        assertEquals("", published.single().text)
+        assertEquals(1, uploaded.size)
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
     fun failedUploadPublishesNothingAndReportsTheError() = runTest(dispatcher) {
         upload = { throw IOException("offline") }
         val vm = loaded()
-        vm.publishComment("Add salt", "content://media/picker/1").join()
-        advanceUntilIdle()
+        vm.publishComment("Add salt", photoUri = "content://media/picker/1").join()
         assertTrue(published.isEmpty())
         assertEquals(UiMessage.ERROR_PUBLISH_THIS_COMMENT, vm.uiState.value.errorMessage)
     }
@@ -77,9 +103,10 @@ class CommentViewModelTest {
     @Test
     fun photosAreOnlyOfferedWhenAStoreIsAvailable() = runTest(dispatcher) {
         assertTrue(loaded().canAttachPhotos)
-        val withoutStore = loaded(store = null)
-        assertFalse(withoutStore.canAttachPhotos)
-        withoutStore.publishComment("Add salt", "content://media/picker/1").join()
+        val vm = loaded(store = null)
+        assertFalse(vm.canAttachPhotos)
+        vm.publishComment("Add salt", photoUri = "content://media/picker/1").join()
         assertTrue(published.isEmpty())
+        assertEquals(UiMessage.ERROR_PUBLISH_THIS_COMMENT, vm.uiState.value.errorMessage)
     }
 }

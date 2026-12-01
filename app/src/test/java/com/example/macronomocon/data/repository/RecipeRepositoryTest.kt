@@ -6,6 +6,7 @@ import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.MealType
 import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.RecipeIngredient
+import com.example.macronomocon.domain.model.UserPreferences
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,14 +24,25 @@ class RecipeRepositoryTest {
     private val custom = allowed.copy(recipeId = "3f2b8c1e-6a4d-4e0f-9b7a-2c5d8e1f0a3b")
     private var received = emptyList<Ingredient>()
     private var requestCount = 0
+    private var receivedPreferences = UserPreferences()
     private val apiRequested = mutableListOf<String>()
     private val api = object : RecipeApiClient {
-        override suspend fun findByIngredients(items: List<Ingredient>): List<Recipe> {
+        override suspend fun findByIngredients(
+            items: List<Ingredient>,
+            preferences: UserPreferences
+        ): List<Recipe> {
             requestCount++
             received = items
+            receivedPreferences = preferences
             return listOf(allowed, blocked, allowed)
         }
-        override suspend fun searchRecipes(query: String): List<Recipe> = listOf(allowed, blocked)
+        override suspend fun searchRecipes(
+            query: String,
+            preferences: UserPreferences
+        ): List<Recipe> {
+            receivedPreferences = preferences
+            return listOf(allowed, blocked)
+        }
         override suspend fun getRecipe(recipeId: String): Recipe {
             apiRequested += recipeId
             return allowed
@@ -40,7 +52,7 @@ class RecipeRepositoryTest {
     private var updated: Recipe? = null
     private val storage = object : RecipeUserDataSource {
         override suspend fun blockedRecipeIds(): Set<String> = setOf(blocked.recipeId)
-        override suspend fun setFavorite(recipeId: String, value: Boolean) = Unit
+        override suspend fun setFavorite(recipe: Recipe, value: Boolean) = Unit
         override suspend fun blockRecipe(recipeId: String) = Unit
         override suspend fun saveCustom(recipe: Recipe): Recipe {
             inserted = recipe
@@ -59,6 +71,20 @@ class RecipeRepositoryTest {
     fun ingredientRecommendationsDeduplicateInputAndExcludeBlockedRecipes() = runTest {
         assertEquals(listOf(allowed), repository.findByIngredients(listOf(rice, rice)))
         assertEquals(listOf(rice), received)
+    }
+
+    @Test
+    fun preferencesReachBothRecommendationAndSearchTransports() = runTest {
+        val repository = RecipeRepository(api, storage)
+        val preferences = UserPreferences(
+            dietaryRestrictions = listOf("vegan"),
+            preferredCuisines = listOf("italian")
+        )
+        repository.findByIngredients(listOf(rice), preferences)
+        assertEquals(preferences, receivedPreferences)
+        receivedPreferences = UserPreferences()
+        repository.search("rice", preferences)
+        assertEquals(preferences, receivedPreferences)
     }
 
     @Test
