@@ -9,6 +9,7 @@ import io.github.jan.supabase.auth.FlowType
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.storage.Storage
 
 class SupabaseConnectionFactory(private val url: String, private val publishableKey: String) :
     ConnectionFactory {
@@ -22,6 +23,7 @@ class SupabaseConnectionFactory(private val url: String, private val publishable
             }
             install(Postgrest)
             install(Functions)
+            install(Storage)
         }
     )
 

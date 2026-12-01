@@ -127,8 +127,18 @@ calls the `delete-account` Edge Function, which deletes the verified caller's Au
 profile, pantry, bookmark, comment, and like rows are removed by `on delete cascade`.
 Log out and deletion both reset `AccountState`, clearing the session's pantry and comments.
 
-Remaining integration work: atomic server-side meal deductions, comment photo upload/display,
-realtime comment updates, custom-recipe storage/share links, Open Food Facts barcode lookup,
+Custom recipe create/list/find/update operations use `SupabaseRecipeUserData` with the
+shared `SupabaseConnection`. UUID recipe IDs route to user storage; provider IDs still
+route to Spoonacular, including preference-aware searches and mixed saved-recipe lists.
+
+The connection factory installs Storage for `SupabaseCommentImageStore`, which is injected
+into `AccountViewModel`. Its `publishComment(text, photoUri = ...)` uploads a picker URI
+before saving the shared comment; existing `imageUrl` callers and text-only comments remain
+supported. `canAttachPhotos` exposes availability for the future composer UI. No separate
+comment repository or ViewModel is restored.
+
+Remaining integration work: atomic server-side meal deductions, comment photo picker/display
+and storage cleanup, realtime comment updates, custom-recipe screens/share links, Open Food Facts barcode lookup,
 and password recovery/MFA flows. The class-diagram refactor added no
 migrations; shared comments add `20261112010000_recipe_comments.sql` (see `supabase/README.md`).
 

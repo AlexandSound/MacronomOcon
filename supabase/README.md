@@ -13,7 +13,16 @@ Tables:
 - `profiles`: display name and preferences. Client upserts its own profile after sign-in.
 - `pantry_items`: user-entered stock with quantity, unit, expiration, and barcode.
 - `recipe_bookmarks`: favorites/blocked flags and permitted recipe references.
-- `custom_recipes`: recipes authored by the user.
+- `custom_recipes`: recipes authored by the user. `20261112020000_custom_recipe_details.sql`
+  adds prep/cook time, difficulty, meal type, cuisine and tools. Postgres generates the UUID
+  `recipe_id`; the app treats UUID IDs as custom and numeric IDs as Spoonacular recipes.
+
+Storage (`20261112030000_comment_images_bucket.sql`):
+
+- `comment-images` bucket for comment photos: public read, 5 MB limit, JPEG/PNG/WebP.
+  Signed-in users can only upload to and delete from their own `<user_id>/` folder. The app
+  downscales photos to 1600 px and re-encodes them as JPEG (no EXIF/location) before upload.
+  Deleting a comment does not delete its photo yet.
 
 These initial tables use Supabase Auth user IDs and enforce owner-only reads and writes for
 authenticated clients. Anonymous access is revoked. Email/password and MFA belong
@@ -50,8 +59,11 @@ the comments migration manually, mark `20261112010000` applied before a later CL
   cascades to its likes. Anonymous clients cannot read or write either table.
 - The insert trigger reads the author's own profile under RLS. Clients cannot supply
   author names, comment IDs, or timestamps. Missing names use the localized UI fallback.
-- Text, an image URL, or both satisfy the SRS content rule. Photo uploading, image
-  rendering, and storage-object cleanup remain the separate comment-photos task.
+- Text, an image URL, or both satisfy the SRS content rule. `AccountViewModel` accepts
+  either an existing `imageUrl` or a local `photoUri`; local photos are uploaded through
+  the injected `CommentImageStore` before publishing to the shared comments table.
+  An upload failure reports an error without publishing a comment. Picker UI, image
+  rendering, and storage-object cleanup remain separate work.
 - `SupabaseAccountRepository` (wired in `AuthAppContainer`) reads and writes these tables;
   `AccountViewModel` keeps the loaded comments on the signed-in `User`. Sign-out does not
   delete comments. Reopening a recipe reloads shared comments/likes;
