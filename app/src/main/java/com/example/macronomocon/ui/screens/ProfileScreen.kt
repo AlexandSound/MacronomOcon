@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -46,6 +47,8 @@ fun ProfileScreen(
     onSaved: () -> Unit,
     onDismiss: () -> Unit,
     liveAuth: Boolean = false,
+    darkMode: Boolean = false,
+    onDarkMode: (Boolean) -> Unit = {},
     onLogout: () -> Unit = {},
     onDeleteAccount: () -> Unit = {},
     onUpdateAccount: suspend (User) -> Boolean = { false },
@@ -139,6 +142,17 @@ fun ProfileScreen(
                                 credential = "password"
                             }
                         )
+                    }
+                    add(
+                        ProfileAction(
+                            stringResource(R.string.dark_mode),
+                            true,
+                            checked = darkMode
+                        ) {
+                            onDarkMode(!darkMode)
+                        }
+                    )
+                    if (liveAuth) {
                         add(
                             ProfileAction(
                                 stringResource(R.string.auth_sign_out),
@@ -213,6 +227,8 @@ private class ProfileAction(
     val text: String,
     val enabled: Boolean,
     val color: Color? = null,
+    /** Non-null for an on/off setting: the row shows a switch instead of a chevron. */
+    val checked: Boolean? = null,
     val onClick: () -> Unit
 )
 
@@ -242,11 +258,21 @@ private fun ProfileActionList(actions: List<ProfileAction>) {
 private fun ProfileActionRow(action: ProfileAction) {
     val base = action.color ?: MaterialTheme.colorScheme.onSurface
     val tint = if (action.enabled) base else base.copy(alpha = 0.38f)
+    val interaction = if (action.checked == null) {
+        Modifier.clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
+    } else {
+        Modifier.toggleable(
+            value = action.checked,
+            enabled = action.enabled,
+            role = Role.Switch,
+            onValueChange = { action.onClick() }
+        )
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
+            .then(interaction)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -256,7 +282,17 @@ private fun ProfileActionRow(action: ProfileAction) {
             color = tint,
             style = MaterialTheme.typography.bodyLarge
         )
-        Text("\u203A", Modifier.clearAndSetSemantics {}, color = tint.copy(alpha = 0.6f))
+        if (action.checked == null) {
+            Text("\u203A", Modifier.clearAndSetSemantics {}, color = tint.copy(alpha = 0.6f))
+        } else {
+            // The whole row is the toggle, so the switch itself is display-only.
+            Switch(
+                checked = action.checked,
+                onCheckedChange = null,
+                enabled = action.enabled,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+        }
     }
 }
 

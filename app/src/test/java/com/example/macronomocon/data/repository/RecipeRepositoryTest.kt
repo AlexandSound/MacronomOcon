@@ -73,7 +73,7 @@ class RecipeRepositoryTest {
     private val repository = RecipeRepository(api, storage)
 
     @Test
-    fun fullPantryRecommendationsExcludeIncompleteInsufficientExpiredAndWrongUnits() = runTest {
+    fun makeableRecipesComeFirstAndPartialMatchesFollowInProviderOrder() = runTest {
         val today = LocalDate.of(2026, 11, 29)
         val user = User(
             "u",
@@ -99,8 +99,50 @@ class RecipeRepositoryTest {
             blocked
         )
         val repository = RecipeRepository(api, storage)
-        assertEquals(listOf(allowed), repository.recommendFromPantry(user, today))
+        // Only "allowed" can be made entirely; the rest share one ingredient and keep their order.
+        assertEquals(
+            listOf("allowed", "too-much", "cups", "partial"),
+            repository.recommendFromPantry(user, today).map { it.recipeId }
+        )
+        // Expired stock is not offered as an ingredient, so nothing is requested.
         assertTrue(repository.recommendFromPantry(user, today.plusDays(1)).isEmpty())
+    }
+
+    @Test
+    fun partialMatchesAreRankedByIngredientsOnHand() = runTest {
+        val today = LocalDate.of(2026, 11, 29)
+        val beans = Ingredient("beans", "Beans")
+        val salt = Ingredient("salt", "Salt")
+        val user = User(
+            "u",
+            "",
+            "",
+            pantry = Pantry(
+                listOf(
+                    PantryItem(rice, 150.0, "g", today),
+                    PantryItem(beans, 1.0, "piece", today)
+                )
+            )
+        )
+        val oneOnHand = allowed.copy(
+            recipeId = "one",
+            requirements = listOf(
+                RecipeIngredient(rice, 500.0, "g"),
+                RecipeIngredient(salt, 1.0, "g")
+            )
+        )
+        val twoOnHand = allowed.copy(
+            recipeId = "two",
+            requirements = listOf(
+                RecipeIngredient(rice, 500.0, "g"),
+                RecipeIngredient(beans, 2.0, "piece")
+            )
+        )
+        results = listOf(oneOnHand, twoOnHand, allowed)
+        assertEquals(
+            listOf("allowed", "two", "one"),
+            RecipeRepository(api, storage).recommendFromPantry(user, today).map { it.recipeId }
+        )
     }
 
     @Test

@@ -34,14 +34,20 @@ class RecipeRepository(
         )
     }
 
-    /** Full-pantry recommendations require all quantities in matching units; ranking is stable. */
+    /**
+     * Recipes that use any unexpired pantry ingredient (SRS 3.1.12). Recipes the pantry can make
+     * entirely come first, then the rest by how many of their ingredients are on hand. Favorites
+     * lead within each group, and ties keep the provider's order (the sort is stable).
+     */
     suspend fun recommendFromPantry(user: User, today: LocalDate = LocalDate.now()): List<Recipe> {
         val stock = Pantry(user.pantry.items)
-        val ingredients = stock.items.filter { !it.isExpired(today) && it.quantity > 0 }
-            .map { it.ingredient }
-        return findByIngredients(ingredients, user.preferences)
-            .filter { stock.hasIngredients(it, today) && it.hasRequiredInfo() }
-            .sortedByDescending { it.recipeId in user.favoriteRecipeIds }
+        val available = stock.items.filter { !it.isExpired(today) && it.quantity > 0 }
+        return findByIngredients(available.map { it.ingredient }, user.preferences)
+            .sortedWith(
+                compareByDescending<Recipe> { stock.hasIngredients(it, today) }
+                    .thenByDescending { it.recipeId in user.favoriteRecipeIds }
+                    .thenByDescending { it.matchCount(available) }
+            )
     }
 
     suspend fun findById(recipeId: String): Recipe = if (Recipe.isCustomId(recipeId)) {

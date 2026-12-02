@@ -57,6 +57,17 @@ class AccountViewModelTest {
     }
 
     @Test
+    fun sessionIsRestoredOnceEvenIfTheScreenAsksAgain() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        assertFalse(vm.sessionRestored.value)
+        vm.restoreSession(authConfigured = true)
+        vm.restoreSession(authConfigured = true)
+        advanceUntilIdle()
+        assertTrue(vm.sessionRestored.value)
+        assertEquals(1, repository.findUserCalls)
+    }
+
+    @Test
     fun invalidPasswordNeverReachesRegistrationService() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
         vm.register("student@example.com", "password123").join()
@@ -341,7 +352,11 @@ class AccountViewModelTest {
             check(!fail) { "No browser" }
             googleStarted = true
         }
-        override suspend fun findUser() = current
+        var findUserCalls = 0
+        override suspend fun findUser(): User? {
+            findUserCalls++
+            return current
+        }
         override suspend fun signOut() {
             current = null
         }
