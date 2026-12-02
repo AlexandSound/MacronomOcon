@@ -1,7 +1,6 @@
 package com.example.macronomocon.domain.model
 
 import java.time.LocalDate
-import java.util.Locale
 
 class Pantry(items: List<PantryItem> = emptyList()) {
 
@@ -66,8 +65,7 @@ class Pantry(items: List<PantryItem> = emptyList()) {
             val candidates = remaining.indices.filter {
                 val item = remaining[it]
                 item.ingredient.ingredientId == required.ingredient.ingredientId &&
-                    item.unit.trim().lowercase(Locale.ROOT) ==
-                    required.unit.trim().lowercase(Locale.ROOT) &&
+                    UnitNames.sameUnit(item.unit, required.unit) &&
                     !item.isExpired(today)
             }.sortedBy { remaining[it].expirationDate }
             for (index in candidates) {

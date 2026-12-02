@@ -2,12 +2,13 @@ package com.example.macronomocon.domain.factory
 
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.PantryItem
+import com.example.macronomocon.domain.model.UnitNames
 import java.time.LocalDate
 
 /** Factory: builds a valid [PantryItem] from raw form input, or returns null when any field is invalid. */
 class PantryItemFactory(private val today: () -> LocalDate = LocalDate::now) {
     companion object {
-        const val MAX_SHELF_LIFE_DAYS = 3650
+        const val MAX_SHELF_LIFE_DAYS = 365
         const val MAX_UNIT_LENGTH = 30
         const val MAX_NUMBER_LENGTH = 24
         private val decimal = Regex("[0-9]+(?:\\.[0-9]+)?")
@@ -41,6 +42,11 @@ class PantryItemFactory(private val today: () -> LocalDate = LocalDate::now) {
         ) {
             return null
         }
-        return PantryItem(ingredient, amount, cleanUnit, today().plusDays(days.toLong()))
+        return PantryItem(
+            ingredient,
+            amount,
+            UnitNames.forQuantity(cleanUnit, amount),
+            today().plusDays(days.toLong())
+        )
     }
 }

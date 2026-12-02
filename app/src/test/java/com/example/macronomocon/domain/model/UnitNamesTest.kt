@@ -1,0 +1,41 @@
+package com.example.macronomocon.domain.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UnitNamesTest {
+    @Test
+    fun pluralizesUnitsWhenQuantityIsGreaterThanOne() {
+        assertEquals("cups", UnitNames.forQuantity("cup", 2.0))
+        assertEquals("pieces", UnitNames.forQuantity("piece", 1.5))
+        assertEquals("boxes", UnitNames.forQuantity("box", 3.0))
+        assertEquals("pinches", UnitNames.forQuantity("pinch", 2.0))
+        assertEquals("CANS", UnitNames.forQuantity("CAN", 2.0))
+    }
+
+    @Test
+    fun keepsUnitWhenQuantityIsOneOrLess() {
+        assertEquals("cup", UnitNames.forQuantity("cup", 1.0))
+        assertEquals("cup", UnitNames.forQuantity("cup", 0.5))
+    }
+
+    @Test
+    fun leavesPluralsAndAbbreviationsUnchanged() {
+        assertEquals("cups", UnitNames.forQuantity("cups", 2.0))
+        assertEquals("g", UnitNames.forQuantity("g", 250.0))
+        assertEquals("Tbsp", UnitNames.forQuantity("Tbsp", 2.0))
+        assertEquals("fl oz", UnitNames.forQuantity("fl oz", 8.0))
+    }
+
+    @Test
+    fun matchesSingularAndPluralSpellings() {
+        assertTrue(UnitNames.sameUnit("cups", "Cup"))
+        assertTrue(UnitNames.sameUnit("pieces", "piece"))
+        assertTrue(UnitNames.sameUnit("boxes", "box"))
+        assertTrue(UnitNames.sameUnit("Tbsps", "tbsp"))
+        assertTrue(UnitNames.sameUnit("glass", "glasses"))
+        assertFalse(UnitNames.sameUnit("cup", "g"))
+    }
+}
