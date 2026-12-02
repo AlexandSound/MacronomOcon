@@ -33,6 +33,14 @@ class PantryItemFactoryTest {
     }
 
     @Test
+    fun unitIsPluralizedOnlyWhenQuantityIsGreaterThanOne() {
+        assertEquals("cups", factory.create(rice, "2", "cup", "7")!!.unit)
+        assertEquals("cups", factory.create(rice, "2", "cups", "7")!!.unit)
+        assertEquals("cup", factory.create(rice, "1", "cup", "7")!!.unit)
+        assertEquals("g", factory.create(rice, "500", "g", "7")!!.unit)
+    }
+
+    @Test
     fun invalidInputIsRejected() {
         assertNull(factory.create(rice, "0", "g", "7"))
         assertNull(factory.create(rice, "NaN", "g", "7"))

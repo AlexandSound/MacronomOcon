@@ -69,6 +69,15 @@ class PantryTest {
     }
 
     @Test
+    fun pluralPantryUnitsMatchSingularRecipeUnits() {
+        val cupRecipe = recipe().addIngredient(RecipeIngredient(rice, 1.0, "cup"))
+        val pantry = Pantry(listOf(item("cups", 3.0, 5, "cups")))
+        assertTrue(pantry.hasIngredients(cupRecipe, today))
+        pantry.deductIngredients(cupRecipe, today)
+        assertEquals(listOf(item("cups", 2.0, 5, "cups")), pantry.items)
+    }
+
+    @Test
     fun quantitiesMustBeFiniteAndCannotBeOverdrawn() {
         assertThrows(IllegalArgumentException::class.java) { item("bad", Double.NaN, 1) }
         assertThrows(IllegalArgumentException::class.java) { item("bad", -1.0, 1) }
