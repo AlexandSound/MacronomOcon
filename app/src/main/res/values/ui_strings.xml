@@ -65,6 +65,7 @@
     <string name="delete_comment">Delete tip</string>
     <string name="profile_title">Make yourself\nat home.</string>
     <string name="profile_subtitle">Your kitchen, your preferences.</string>
+    <string name="account_title">Account</string>
     <string name="preferences_title">Kitchen preferences</string>
     <string name="notifications_title">Freshness reminders</string>
     <string name="notifications_body">Save your preference for reminders about ingredients that expire soon.</string>
