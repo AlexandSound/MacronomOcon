@@ -1,71 +1,70 @@
 # Macronomicon
 
-Android meal-planning app built with Kotlin and Jetpack Compose. Manage pantry stock,
-find recipes, save favorites, record meals, and receive ingredient expiration reminders.
-Supabase provides authentication and persistence; a Supabase Edge Function proxies
-Spoonacular recipe and ingredient requests.
+An Android cookbook app that helps people cook with what they already have. Users keep a
+digital pantry, get recipe recommendations based on its contents, and are reminded before
+ingredients expire, so they waste less food and learn to cook along the way.
 
-## Setup
+Main features:
 
-1. Open the project in Android Studio and sync Gradle.
-2. Add the client key to the ignored root `local.properties`, preserving `sdk.dir`:
-   ```properties
-   SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
-   ```
-3. Follow the [backend setup](supabase/README.md) for migrations, Edge Functions and
-   Google sign-in. Keep server secrets out of the Android app.
-4. Run on an Android device or emulator (API 24+). Barcode scanning uses Google Play
-   services; expiration reminders require notification permission on Android 13+.
-
-**Before using meal recording:** deploy
-[`20261130010000_atomic_pantry_meals.sql`](supabase/migrations/20261130010000_atomic_pantry_meals.sql).
-Also configure the hosted Supabase password policy to require at least eight characters
-with uppercase and lowercase letters, digits and symbols. Local configuration does not update hosted settings.
+- **Accounts:** email/password or Google sign-in, profile and dietary preferences.
+- **Pantry:** add ingredients by barcode scan or search, track quantities and expiration
+  dates, remove items, and record meals to deduct the ingredients used.
+- **Recipes:** recommendations from pantry ingredients, name search, and saved favorites.
+- **Community:** comment on recipes, like other users' comments, and delete your own.
+- **Reminders:** daily notifications for ingredients that expire soon.
 
 ## Architecture
 
-- **MVVM:** Compose renders ViewModel state and sends events through callbacks.
-  ViewModels coordinate loading, validation, persistence and comment workflows.
-- **Domain ownership:** `User` owns pantry mutations; `Recipe` owns its composed
-  ingredient edits. Meal deductions are planned locally and committed atomically,
-  rejecting stale pantry snapshots.
-- **Repositories and injection:** `AuthAppContainer` supplies Supabase repositories,
-  API clients, barcode scanning and reminders. `MockAppContainer` supports previews
-  and tests. Factories create clients and validated pantry items; adapters wrap external APIs.
+The app is written in Kotlin with Jetpack Compose and follows **MVVM**.
 
-Pantry recommendations require sufficient unexpired quantities and compatible units,
-exclude incomplete recipes, prioritize favorites and respect saved preferences.
-Units are matched without guessed conversions. Daily WorkManager reminders use
-persisted pantry data and respect account preferences, permissions and sign-out.
-Background delivery is best effort.
-
-Custom recipe create/list/find/update operations use Supabase user storage. UUID recipe
-IDs route to that storage; provider IDs still route to Spoonacular.
-
-Comment photo uploads use Supabase Storage through `AccountViewModel.publishComment(text,
-photoUri = ...)`. Existing image URLs and text-only comments remain supported. The photo
-picker/display, storage cleanup, and custom recipe screens remain follow-up work.
-
-## Checks
-
-```sh
-./gradlew ktlintCheck :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+```
+ui/       Compose screens and ViewModels (account, pantry, recipe)
+domain/   Model classes (User, Pantry, Recipe, …) and factories
+data/     Repositories, API clients, Supabase access, scanner, notifications
+di/       AppContainer: creates and injects dependencies
 ```
 
-Use `./gradlew ktlintFormat` to format Kotlin. With a device or emulator attached,
-run `./gradlew :app:connectedDebugAndroidTest` for UI tests. If Java is unavailable on
-macOS, prefix Gradle commands with
-`JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'`.
+- **UI layer:** screens render ViewModel state and send user actions back through
+  callbacks. ViewModels handle loading, validation, and errors.
+- **Domain layer:** model classes own their own rules. `User` owns its `Pantry`, and changes
+  to the pantry go through `User`. `Recipe` owns its ingredient list.
+- **Data layer:** repositories hide where data comes from. Supabase provides
+  authentication, a Postgres database, and file storage. Recipe and ingredient data come
+  from Spoonacular through a Supabase Edge Function, so the Spoonacular API key never
+  ships in the app.
+- **Dependency injection:** `AuthAppContainer` builds the real repositories and clients
+  once per app process. `MockAppContainer` provides in-memory versions for tests.
+- **Background work:** WorkManager runs the daily expiration check.
 
-## Status and follow-up
+## Running the app
 
-Merge validation passed: 123 unit tests, debug build, ktlint, Android lint (warnings
-only), and Android test compilation. SQL regression tests were not rerun for this merge.
-PR #9 reports the hosted migration and password policy are deployed; that deployment
-was not independently verified here. Real-device notifications and cross-device/concurrent
-meal checks remain pending.
+### Requirements
 
-See the [Trello implementation review](docs/danny-trello-review.md) for card-level
-acceptance checks and the [Deliverable 3 audit](docs/deliverable-3-review.md) for
-architecture feedback and remaining requirements, including MFA, login lockout,
-photo recognition and other unfinished features.
+- Android Studio with JDK 17 or later (the bundled JDK works)
+- An Android device or emulator running Android 7.0 (API 24) or later. Barcode scanning
+  needs Google Play services, so use a "Google Play" emulator image.
+
+### Steps
+
+1. Clone the repository and open it in Android Studio. Let Gradle sync.
+2. Add the Supabase publishable key to `local.properties` in the project root (this file
+   is not committed). Keep the existing `sdk.dir` line:
+   ```properties
+   SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
+   ```
+   Without a key the app still builds, but sign-in is disabled.
+3. Select a device or emulator and click **Run**.
+
+To set up your own backend (database migrations, Edge Functions, and Google sign-in), see
+the [Supabase guide](supabase/README.md).
+
+### Tests and checks
+
+```sh
+./gradlew ktlintCheck testDebugUnitTest assembleDebug lintDebug
+```
+
+- `./gradlew ktlintFormat` fixes Kotlin formatting.
+- `./gradlew connectedDebugAndroidTest` runs the UI tests on an attached device or emulator.
+- If `java` isn't found on macOS, use Android Studio's bundled JDK:
+  `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`
