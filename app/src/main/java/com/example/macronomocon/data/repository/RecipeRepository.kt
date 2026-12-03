@@ -43,6 +43,7 @@ class RecipeRepository(
         val stock = Pantry(user.pantry.items)
         val available = stock.items.filter { !it.isExpired(today) && it.quantity > 0 }
         return findByIngredients(available.map { it.ingredient }, user.preferences)
+            .filter { it.hasRequiredInfo() }
             .sortedWith(
                 compareByDescending<Recipe> { stock.hasIngredients(it, today) }
                     .thenByDescending { it.recipeId in user.favoriteRecipeIds }

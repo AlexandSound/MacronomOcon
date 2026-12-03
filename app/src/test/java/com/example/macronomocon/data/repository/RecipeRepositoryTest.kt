@@ -96,10 +96,13 @@ class RecipeRepositoryTest {
                 requirements = listOf(RecipeIngredient(rice, 1.0, "cup"))
             ),
             allowed.copy(recipeId = "partial", requirementsComplete = false),
+            allowed.copy(recipeId = "no-steps", instructions = emptyList()),
+            allowed.copy(recipeId = "no-ingredients", requirements = emptyList()),
             blocked
         )
         val repository = RecipeRepository(api, storage)
         // Only "allowed" can be made entirely; the rest share one ingredient and keep their order.
+        // Recipes missing steps or ingredients are never recommended.
         assertEquals(
             listOf("allowed", "too-much", "cups", "partial"),
             repository.recommendFromPantry(user, today).map { it.recipeId }
