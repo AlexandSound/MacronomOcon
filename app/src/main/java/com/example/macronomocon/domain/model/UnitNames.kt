@@ -39,4 +39,30 @@ object UnitNames {
     }
 
     fun sameUnit(a: String, b: String): Boolean = normalize(a) == normalize(b)
+
+    const val OUNCE = "oz"
+    private const val MILLILITERS_PER_OUNCE = 29.5735
+    private val MILLILITERS_PER_UNIT = mapOf(
+        "ml" to 1.0, "milliliter" to 1.0, "millilitre" to 1.0,
+        "cl" to 10.0, "dl" to 100.0,
+        "l" to 1000.0, "liter" to 1000.0, "litre" to 1000.0,
+        "fl oz" to MILLILITERS_PER_OUNCE, "fl. oz" to MILLILITERS_PER_OUNCE,
+        "fluid ounce" to MILLILITERS_PER_OUNCE
+    )
+
+    private const val GRAMS_PER_OUNCE = 28.3495
+    private val GRAMS_PER_UNIT = mapOf("g" to 1.0, "gram" to 1.0, "kg" to 1000.0)
+
+    /**
+     * Converts a liquid amount to ounces rounded to one decimal place (at least 0.1),
+     * or returns null when it is not a liquid. Volumes always convert. Weights convert only
+     * when [liquid] is true, because recipe sources sometimes weigh drinks ("2 oz rum" as 56.7 g).
+     */
+    fun toOunces(amount: Double, unit: String, liquid: Boolean = false): Double? {
+        val key = normalize(unit)
+        val ounces = MILLILITERS_PER_UNIT[key]?.let { amount * it / MILLILITERS_PER_OUNCE }
+            ?: GRAMS_PER_UNIT[key]?.takeIf { liquid }?.let { amount * it / GRAMS_PER_OUNCE }
+            ?: return null
+        return maxOf(Math.round(ounces * 10) / 10.0, 0.1)
+    }
 }

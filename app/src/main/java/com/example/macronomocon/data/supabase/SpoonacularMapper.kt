@@ -6,6 +6,7 @@ import com.example.macronomocon.domain.model.MealType
 import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.RecipeIngredient
+import com.example.macronomocon.domain.model.UnitNames
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -79,19 +80,23 @@ object SpoonacularMapper {
             ?.takeIf { it.isFinite() && it > 0 } ?: return null
         val unit = (if (metric != null) metric.string("unitShort") else json.string("unit"))
             ?: PantryItem.UNIT_PIECE
+        // Liquids are measured in ounces so they match what users enter in the pantry.
+        val aisle = json.string("aisle").orEmpty()
+        val ounces = UnitNames.toOunces(amount, unit, liquid = aisle.contains("beverage", true))
         return RecipeIngredient(
-            Ingredient(id.toString(), name, category = json.string("aisle").orEmpty()),
-            amount,
-            unit
+            Ingredient(id.toString(), name, category = aisle),
+            ounces ?: amount,
+            if (ounces != null) UnitNames.OUNCE else unit
         )
     }
 
-    private val SNACK_TYPES =
-        setOf("snack", "appetizer", "fingerfood", "starter", "dessert", "beverage", "drink")
+    private val SNACK_TYPES = setOf("snack", "appetizer", "fingerfood", "starter")
 
     /** First match wins, so a smoothie tagged "breakfast" and "beverage" stays Breakfast. */
     private fun mealType(dishTypes: List<String>): MealType = when {
         dishTypes.any { it in setOf("breakfast", "brunch", "morning meal") } -> MealType.BREAKFAST
+        dishTypes.any { it == "dessert" } -> MealType.DESSERT
+        dishTypes.any { it in setOf("beverage", "drink") } -> MealType.DRINK
         dishTypes.any { it in SNACK_TYPES } -> MealType.SNACK
         dishTypes.any { it in setOf("lunch", "salad", "soup") } -> MealType.LUNCH
         else -> MealType.DINNER

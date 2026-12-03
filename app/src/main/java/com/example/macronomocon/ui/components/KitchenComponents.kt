@@ -44,6 +44,7 @@ import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.MealType
 import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.Recipe
+import com.example.macronomocon.domain.model.UnitNames
 import com.example.macronomocon.ui.common.ViewState
 import java.text.NumberFormat
 
@@ -211,6 +212,8 @@ fun mealLabel(value: MealType): String = stringResource(
         MealType.LUNCH -> R.string.meal_lunch
         MealType.DINNER -> R.string.meal_dinner
         MealType.SNACK -> R.string.meal_snack
+        MealType.DESSERT -> R.string.meal_dessert
+        MealType.DRINK -> R.string.meal_drink
     }
 )
 
@@ -221,9 +224,11 @@ fun quantityLabel(quantity: Double, unit: String): String {
         PantryItem.UNIT_PIECE -> stringResource(R.string.unit_pieces)
         else -> unit
     }
-    return stringResource(
-        R.string.stock_amount,
-        NumberFormat.getNumberInstance().format(quantity),
-        label
-    )
+    val format = NumberFormat.getNumberInstance()
+    if (UnitNames.sameUnit(unit, UnitNames.OUNCE)) {
+        // Ounces always show one decimal place, e.g. "8.0 oz".
+        format.minimumFractionDigits = 1
+        format.maximumFractionDigits = 1
+    }
+    return stringResource(R.string.stock_amount, format.format(quantity), label)
 }

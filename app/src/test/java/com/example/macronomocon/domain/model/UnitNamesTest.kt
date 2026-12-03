@@ -2,6 +2,7 @@ package com.example.macronomocon.domain.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,5 +38,17 @@ class UnitNamesTest {
         assertTrue(UnitNames.sameUnit("Tbsps", "tbsp"))
         assertTrue(UnitNames.sameUnit("glass", "glasses"))
         assertFalse(UnitNames.sameUnit("cup", "g"))
+    }
+
+    @Test
+    fun liquidVolumesConvertToOuncesWithOneDecimal() {
+        assertEquals(8.1, UnitNames.toOunces(240.0, "ml")!!, 0.0)
+        assertEquals(33.8, UnitNames.toOunces(1.0, "l")!!, 0.0)
+        assertEquals(16.9, UnitNames.toOunces(0.5, "Liters")!!, 0.0)
+        assertEquals(4.0, UnitNames.toOunces(4.0, "fl oz")!!, 0.0)
+        assertEquals(0.1, UnitNames.toOunces(1.0, "ml")!!, 0.0)
+        assertEquals(2.0, UnitNames.toOunces(56.699, "g", liquid = true)!!, 0.0)
+        assertNull(UnitNames.toOunces(250.0, "g"))
+        assertNull(UnitNames.toOunces(1.0, "cup"))
     }
 }
