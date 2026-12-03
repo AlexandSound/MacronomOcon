@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,11 +91,9 @@ fun MacronomoconApp(container: AppContainer) {
     val factory = remember(container) { container.viewModelFactory() }
     val account: AccountViewModel = viewModel(factory = factory)
     val state by account.uiState.collectAsStateWithLifecycle()
-    var checkingSession by remember(container) { mutableStateOf(true) }
-    LaunchedEffect(container) {
-        if (container.authConfigured) account.loadAccount().join()
-        checkingSession = false
-    }
+    val sessionRestored by account.sessionRestored.collectAsStateWithLifecycle()
+    val checkingSession = !sessionRestored
+    LaunchedEffect(container) { account.restoreSession(container.authConfigured) }
     if (container.liveAuth && (checkingSession || state.data.user == null)) {
         AuthScreen(
             state = state,
@@ -122,6 +121,7 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
     val kitchenRecipes: RecipeViewModel =
         viewModel(key = Destination.KITCHEN.name, factory = factory)
     val pantryState by pantry.uiState.collectAsStateWithLifecycle()
+    val darkSetting by container.appearance.darkMode.collectAsStateWithLifecycle()
     val recipeState by recipes.uiState.collectAsStateWithLifecycle()
     val kitchenRecipeState by kitchenRecipes.uiState.collectAsStateWithLifecycle()
     val accountState by account.uiState.collectAsStateWithLifecycle()
@@ -325,6 +325,8 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                     },
                                     account::clearError,
                                     liveAuth = container.liveAuth,
+                                    darkMode = darkSetting ?: isSystemInDarkTheme(),
+                                    onDarkMode = container.appearance::setDarkMode,
                                     onLogout = account::logOut,
                                     onDeleteAccount = account::deleteAccount,
                                     onUpdateAccount = { draft ->

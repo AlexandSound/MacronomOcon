@@ -13,6 +13,9 @@ import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import com.example.macronomocon.ui.common.StateViewModel
 import com.example.macronomocon.ui.common.UiMessage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 data class CommentState(val recipeId: String? = null, val comments: List<Comment> = emptyList())
@@ -42,6 +45,24 @@ class AccountViewModel(
         }
         viewModelScope.launch {
             repository.signedInEvents.collect { loadAccount() }
+        }
+    }
+
+    private val restored = MutableStateFlow(false)
+    private var restoreStarted = false
+
+    /**
+     * True once the saved session has been checked. It lives here rather than in the screen so a
+     * configuration change (rotation, switching light/dark mode) does not check it again.
+     */
+    val sessionRestored: StateFlow<Boolean> = restored.asStateFlow()
+
+    fun restoreSession(authConfigured: Boolean) {
+        if (restoreStarted) return
+        restoreStarted = true
+        viewModelScope.launch {
+            if (authConfigured) loadAccount().join()
+            restored.value = true
         }
     }
 

@@ -8,6 +8,7 @@ import com.example.macronomocon.data.repository.IngredientRepository
 import com.example.macronomocon.data.repository.RecipeRepository
 import com.example.macronomocon.data.repository.RecipeUserDataSource
 import com.example.macronomocon.data.scanner.BarcodeScanner
+import com.example.macronomocon.data.settings.InMemoryAppearanceSettings
 import com.example.macronomocon.di.AppContainer
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
@@ -40,6 +41,7 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
     }
 
     private val lock = Mutex()
+    override val appearance = InMemoryAppearanceSettings()
     private fun initialUser() = seed.user.copy(pantry = Pantry(seed.pantryItems))
     private var user: User? = initialUser()
     private val catalog = seed.recipes.associateBy { it.recipeId }.toMutableMap()

@@ -10,6 +10,7 @@ import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.data.repository.IngredientRepository
 import com.example.macronomocon.data.repository.RecipeRepository
 import com.example.macronomocon.data.scanner.BarcodeScanner
+import com.example.macronomocon.data.settings.AppearanceSettings
 import com.example.macronomocon.domain.factory.PantryItemFactory
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.ui.account.AccountViewModel
@@ -24,6 +25,7 @@ interface AppContainer {
     val accounts: AccountRepository
     val ingredients: IngredientRepository
     val recipes: RecipeRepository
+    val appearance: AppearanceSettings
 
     /** Null when photo uploads are unavailable; the comment composer then hides the photo picker. */
     val commentImages: CommentImageStore? get() = null

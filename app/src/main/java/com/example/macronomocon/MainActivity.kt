@@ -1,10 +1,16 @@
 package com.example.macronomocon
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.macronomocon.ui.MacronomoconApp
 import com.example.macronomocon.ui.theme.MacronomOconTheme
 
@@ -14,7 +20,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as MacronomoconApplication).container
         if (savedInstanceState == null) container.handleAuthRedirect(intent)
-        setContent { MacronomOconTheme { MacronomoconApp(container) } }
+        setContent {
+            val darkSetting by container.appearance.darkMode.collectAsStateWithLifecycle()
+            val dark = darkSetting ?: isSystemInDarkTheme()
+            // Status and navigation bar icons follow the app's theme, not only the device setting.
+            LaunchedEffect(dark) {
+                val bars = if (dark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            MacronomOconTheme(darkTheme = dark) { MacronomoconApp(container) }
+        }
     }
 
     // singleTask: the OAuth redirect reuses this activity instead of stacking a new one.

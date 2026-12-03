@@ -86,10 +86,13 @@ object SpoonacularMapper {
         )
     }
 
+    private val SNACK_TYPES =
+        setOf("snack", "appetizer", "fingerfood", "starter", "dessert", "beverage", "drink")
+
+    /** First match wins, so a smoothie tagged "breakfast" and "beverage" stays Breakfast. */
     private fun mealType(dishTypes: List<String>): MealType = when {
         dishTypes.any { it in setOf("breakfast", "brunch", "morning meal") } -> MealType.BREAKFAST
-        dishTypes.any { it in setOf("snack", "appetizer", "fingerfood", "starter") } ->
-            MealType.SNACK
+        dishTypes.any { it in SNACK_TYPES } -> MealType.SNACK
         dishTypes.any { it in setOf("lunch", "salad", "soup") } -> MealType.LUNCH
         else -> MealType.DINNER
     }

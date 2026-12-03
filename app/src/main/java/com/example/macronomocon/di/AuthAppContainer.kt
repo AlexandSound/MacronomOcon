@@ -11,6 +11,7 @@ import com.example.macronomocon.data.repository.IngredientRepository
 import com.example.macronomocon.data.repository.RecipeRepository
 import com.example.macronomocon.data.scanner.BarcodeScanner
 import com.example.macronomocon.data.scanner.GoogleCodeScanner
+import com.example.macronomocon.data.settings.SharedPreferencesAppearanceSettings
 import com.example.macronomocon.data.supabase.SpoonacularApiClient
 import com.example.macronomocon.data.supabase.SpoonacularIngredientApiFactory
 import com.example.macronomocon.data.supabase.SupabaseAccountRepository
@@ -28,6 +29,7 @@ import io.github.jan.supabase.auth.handleDeeplinks
 class AuthAppContainer(private val context: Context) : AppContainer {
     override val reminders by lazy { WorkManagerPantryReminders(context) }
     override val liveAuth = true
+    override val appearance by lazy { SharedPreferencesAppearanceSettings(context) }
     override val authConfigured = BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
 
     private val connectionFactory = SupabaseConnectionFactory(

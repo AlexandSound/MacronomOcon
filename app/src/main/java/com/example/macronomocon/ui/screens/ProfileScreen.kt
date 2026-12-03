@@ -1,6 +1,6 @@
 package com.example.macronomocon.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,7 +39,6 @@ import com.example.macronomocon.ui.account.AccountState
 import com.example.macronomocon.ui.common.ViewState
 import com.example.macronomocon.ui.components.ScreenHeading
 import com.example.macronomocon.ui.components.StateFeedback
-import com.example.macronomocon.ui.components.WarmButton
 
 @Composable
 fun ProfileScreen(
@@ -46,6 +47,8 @@ fun ProfileScreen(
     onSaved: () -> Unit,
     onDismiss: () -> Unit,
     liveAuth: Boolean = false,
+    darkMode: Boolean = false,
+    onDarkMode: (Boolean) -> Unit = {},
     onLogout: () -> Unit = {},
     onDeleteAccount: () -> Unit = {},
     onUpdateAccount: suspend (User) -> Boolean = { false },
@@ -102,54 +105,69 @@ fun ProfileScreen(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WarmButton(
-                        stringResource(R.string.browse_saved),
-                        onSaved,
-                        Modifier.fillMaxWidth()
-                    )
-                    ProfileOutlinedButton(
-                        stringResource(R.string.edit_profile),
-                        enabled = !state.isLoading
-                    ) {
-                        onDismiss()
-                        editProfile = true
-                    }
-                }
+                Text(
+                    stringResource(R.string.account_title),
+                    style = MaterialTheme.typography.titleLarge
+                )
             }
-            if (liveAuth) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ProfileOutlinedButton(
-                            stringResource(R.string.change_email),
-                            enabled = !state.isLoading
-                        ) {
-                            onDismiss()
-                            onDismissNotice()
-                            credential = "email"
-                        }
-                        ProfileOutlinedButton(
-                            stringResource(R.string.change_password),
-                            enabled = !state.isLoading
-                        ) {
-                            onDismiss()
-                            onDismissNotice()
-                            credential = "password"
-                        }
-                        ProfileOutlinedButton(
-                            stringResource(R.string.auth_sign_out),
-                            enabled = !state.isLoading,
-                            onClick = onLogout
+            item {
+                val enabled = !state.isLoading
+                val error = MaterialTheme.colorScheme.error
+                val actions = buildList {
+                    add(
+                        ProfileAction(
+                            stringResource(R.string.browse_saved),
+                            true,
+                            onClick = onSaved
                         )
-                        ProfileOutlinedButton(
-                            stringResource(R.string.delete_account),
-                            enabled = !state.isLoading,
-                            color = MaterialTheme.colorScheme.error
-                        ) {
-                            confirmDeletion = true
+                    )
+                    add(
+                        ProfileAction(stringResource(R.string.edit_profile), enabled) {
+                            onDismiss()
+                            editProfile = true
                         }
+                    )
+                    if (liveAuth) {
+                        add(
+                            ProfileAction(stringResource(R.string.change_email), enabled) {
+                                onDismiss()
+                                onDismissNotice()
+                                credential = "email"
+                            }
+                        )
+                        add(
+                            ProfileAction(stringResource(R.string.change_password), enabled) {
+                                onDismiss()
+                                onDismissNotice()
+                                credential = "password"
+                            }
+                        )
+                    }
+                    add(
+                        ProfileAction(
+                            stringResource(R.string.dark_mode),
+                            true,
+                            checked = darkMode
+                        ) {
+                            onDarkMode(!darkMode)
+                        }
+                    )
+                    if (liveAuth) {
+                        add(
+                            ProfileAction(
+                                stringResource(R.string.auth_sign_out),
+                                enabled,
+                                onClick = onLogout
+                            )
+                        )
+                        add(
+                            ProfileAction(stringResource(R.string.delete_account), enabled, error) {
+                                confirmDeletion = true
+                            }
+                        )
                     }
                 }
+                ProfileActionList(actions)
             }
             item {
                 Text(
@@ -205,22 +223,76 @@ fun ProfileScreen(
     }
 }
 
+private class ProfileAction(
+    val text: String,
+    val enabled: Boolean,
+    val color: Color? = null,
+    /** Non-null for an on/off setting: the row shows a switch instead of a chevron. */
+    val checked: Boolean? = null,
+    val onClick: () -> Unit
+)
+
+/** One grouped card of tappable rows, separated by dividers. */
 @Composable
-private fun ProfileOutlinedButton(
-    text: String,
-    enabled: Boolean,
-    color: Color = MaterialTheme.colorScheme.primary,
-    onClick: () -> Unit
-) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, if (enabled) color else color.copy(alpha = 0.38f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
+private fun ProfileActionList(actions: List<ProfileAction>) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(24.dp)
     ) {
-        Text(text)
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            actions.forEachIndexed { index, action ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = 20.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
+                ProfileActionRow(action)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileActionRow(action: ProfileAction) {
+    val base = action.color ?: MaterialTheme.colorScheme.onSurface
+    val tint = if (action.enabled) base else base.copy(alpha = 0.38f)
+    val interaction = if (action.checked == null) {
+        Modifier.clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
+    } else {
+        Modifier.toggleable(
+            value = action.checked,
+            enabled = action.enabled,
+            role = Role.Switch,
+            onValueChange = { action.onClick() }
+        )
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .then(interaction)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            action.text,
+            Modifier.weight(1f),
+            color = tint,
+            style = MaterialTheme.typography.bodyLarge
+        )
+        if (action.checked == null) {
+            Text("\u203A", Modifier.clearAndSetSemantics {}, color = tint.copy(alpha = 0.6f))
+        } else {
+            // The whole row is the toggle, so the switch itself is display-only.
+            Switch(
+                checked = action.checked,
+                onCheckedChange = null,
+                enabled = action.enabled,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+        }
     }
 }
 

@@ -47,6 +47,23 @@ class SpoonacularMapperTest {
     }
 
     @Test
+    fun dessertsAndDrinksAreSnacksButBreakfastTagsWin() {
+        fun mealType(vararg tags: String) = SpoonacularMapper.recipe(
+            json(
+                recipe.replace(
+                    "\"dishTypes\": [\"lunch\", \"main course\"]",
+                    "\"dishTypes\": [" + tags.joinToString { "\"$it\"" } + "]"
+                )
+            )
+        ).mealType
+        assertEquals(MealType.SNACK, mealType("dessert"))
+        assertEquals(MealType.SNACK, mealType("beverage"))
+        assertEquals(MealType.SNACK, mealType("drink"))
+        assertEquals(MealType.BREAKFAST, mealType("breakfast", "beverage"))
+        assertEquals(MealType.DINNER, mealType())
+    }
+
+    @Test
     fun usesMetricMeasuresAndSkipsUnusableIngredients() {
         val requirements = SpoonacularMapper.recipe(json(recipe)).requirements
         assertEquals(listOf("11215", "20420"), requirements.map { it.ingredient.ingredientId })
