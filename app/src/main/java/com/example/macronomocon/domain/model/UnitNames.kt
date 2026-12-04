@@ -53,6 +53,15 @@ object UnitNames {
     private const val GRAMS_PER_OUNCE = 28.3495
     private val GRAMS_PER_UNIT = mapOf("g" to 1.0, "gram" to 1.0, "kg" to 1000.0)
 
+    fun isGrams(unit: String): Boolean = normalize(unit) in setOf("g", "gram")
+
+    /** Units shown with exactly one decimal place, e.g. "8.0 oz" or "56.7 g". */
+    fun usesOneDecimal(unit: String): Boolean = sameUnit(unit, OUNCE) || isGrams(unit)
+
+    /** Rounds gram amounts to one decimal place (at least 0.1); other units are unchanged. */
+    fun roundGrams(amount: Double, unit: String): Double =
+        if (isGrams(unit)) maxOf(Math.round(amount * 10) / 10.0, 0.1) else amount
+
     /**
      * Converts a liquid amount to ounces rounded to one decimal place (at least 0.1),
      * or returns null when it is not a liquid. Volumes always convert. Weights convert only

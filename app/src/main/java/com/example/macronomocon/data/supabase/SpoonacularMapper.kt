@@ -85,7 +85,7 @@ object SpoonacularMapper {
         val ounces = UnitNames.toOunces(amount, unit, liquid = aisle.contains("beverage", true))
         return RecipeIngredient(
             Ingredient(id.toString(), name, category = aisle),
-            ounces ?: amount,
+            ounces ?: UnitNames.roundGrams(amount, unit),
             if (ounces != null) UnitNames.OUNCE else unit
         )
     }

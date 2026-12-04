@@ -86,7 +86,7 @@ class SpoonacularMapperTest {
         )
         assertEquals(PantryItem.UNIT_PIECE, requirements[0].unit)
         assertEquals("g", requirements[1].unit)
-        assertEquals(226.796, requirements[1].quantity, 0.0)
+        assertEquals(226.8, requirements[1].quantity, 0.0)
         assertEquals("Produce", requirements[0].ingredient.category)
     }
 
