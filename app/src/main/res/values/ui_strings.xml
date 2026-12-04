@@ -97,6 +97,8 @@
     <string name="meal_lunch">Lunch</string>
     <string name="meal_dinner">Dinner</string>
     <string name="meal_snack">Snack</string>
+    <string name="meal_dessert">Dessert</string>
+    <string name="meal_drink">Drink</string>
     <string name="unit_grams">g</string>
     <string name="unit_pieces">piece</string>
     <string name="delete_account">Delete account</string>

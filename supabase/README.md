@@ -14,7 +14,9 @@ Tables:
 - `pantry_items`: user-entered stock with quantity, unit, expiration, and barcode.
 - `recipe_bookmarks`: favorites/blocked flags and permitted recipe references.
 - `custom_recipes`: recipes authored by the user. `20261112020000_custom_recipe_details.sql`
-  adds prep/cook time, difficulty, meal type, cuisine and tools. Postgres generates the UUID
+  adds prep/cook time, difficulty, meal type, cuisine and tools;
+  `20261203010000_dessert_drink_meal_types.sql` allows the Dessert and Drink meal types.
+  Postgres generates the UUID
   `recipe_id`; the app treats UUID IDs as custom and numeric IDs as Spoonacular recipes.
 
 Storage (`20261112030000_comment_images_bucket.sql`):

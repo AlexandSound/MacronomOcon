@@ -26,6 +26,10 @@ class SpoonacularMapperTest {
              "measures": {"metric": {"amount": 2.0, "unitShort": ""}}},
             {"id": 20420, "name": "pasta", "amount": 0.5, "unit": "lb",
              "measures": {"metric": {"amount": 226.796, "unitShort": "g"}}},
+            {"id": 1077, "name": "milk", "amount": 1, "unit": "cup",
+             "measures": {"metric": {"amount": 240.0, "unitShort": "ml"}}},
+            {"id": 14037, "name": "rum", "aisle": "Alcoholic Beverages", "amount": 2, "unit": "oz",
+             "measures": {"metric": {"amount": 56.699, "unitShort": "g"}}},
             {"id": -1, "name": "water", "amount": 1, "unit": "cup"},
             {"id": 1002030, "name": "pepper", "amount": 0, "unit": "pinch"}
           ]
@@ -44,10 +48,17 @@ class SpoonacularMapperTest {
         assertEquals(MealType.LUNCH, mapped.mealType)
         assertEquals("Italian", mapped.cuisine)
         assertEquals(listOf("pot", "pan"), mapped.toolsNeeded)
+        val milk = mapped.requirements.single { it.ingredient.name == "milk" }
+        assertEquals(8.1, milk.quantity, 0.0)
+        assertEquals("oz", milk.unit)
+        val rum = mapped.requirements.single { it.ingredient.name == "rum" }
+        assertEquals(2.0, rum.quantity, 0.0)
+        assertEquals("oz", rum.unit)
+        assertEquals("g", mapped.requirements.single { it.ingredient.name == "pasta" }.unit)
     }
 
     @Test
-    fun dessertsAndDrinksAreSnacksButBreakfastTagsWin() {
+    fun dessertsAndDrinksHaveTheirOwnTypesButBreakfastTagsWin() {
         fun mealType(vararg tags: String) = SpoonacularMapper.recipe(
             json(
                 recipe.replace(
@@ -56,9 +67,10 @@ class SpoonacularMapperTest {
                 )
             )
         ).mealType
-        assertEquals(MealType.SNACK, mealType("dessert"))
-        assertEquals(MealType.SNACK, mealType("beverage"))
-        assertEquals(MealType.SNACK, mealType("drink"))
+        assertEquals(MealType.DESSERT, mealType("dessert"))
+        assertEquals(MealType.DRINK, mealType("beverage"))
+        assertEquals(MealType.DRINK, mealType("drink"))
+        assertEquals(MealType.SNACK, mealType("appetizer"))
         assertEquals(MealType.BREAKFAST, mealType("breakfast", "beverage"))
         assertEquals(MealType.DINNER, mealType())
     }
@@ -66,7 +78,12 @@ class SpoonacularMapperTest {
     @Test
     fun usesMetricMeasuresAndSkipsUnusableIngredients() {
         val requirements = SpoonacularMapper.recipe(json(recipe)).requirements
-        assertEquals(listOf("11215", "20420"), requirements.map { it.ingredient.ingredientId })
+        assertEquals(
+            listOf("11215", "20420", "1077", "14037"),
+            requirements.map {
+                it.ingredient.ingredientId
+            }
+        )
         assertEquals(PantryItem.UNIT_PIECE, requirements[0].unit)
         assertEquals("g", requirements[1].unit)
         assertEquals(226.796, requirements[1].quantity, 0.0)
