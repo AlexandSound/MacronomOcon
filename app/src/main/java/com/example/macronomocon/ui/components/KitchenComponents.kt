@@ -225,8 +225,8 @@ fun quantityLabel(quantity: Double, unit: String): String {
         else -> unit
     }
     val format = NumberFormat.getNumberInstance()
-    if (UnitNames.sameUnit(unit, UnitNames.OUNCE)) {
-        // Ounces always show one decimal place, e.g. "8.0 oz".
+    if (UnitNames.usesOneDecimal(unit)) {
+        // Ounces and grams always show one decimal place, e.g. "8.0 oz" or "56.7 g".
         format.minimumFractionDigits = 1
         format.maximumFractionDigits = 1
     }

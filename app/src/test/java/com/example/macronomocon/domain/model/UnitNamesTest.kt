@@ -51,4 +51,15 @@ class UnitNamesTest {
         assertNull(UnitNames.toOunces(250.0, "g"))
         assertNull(UnitNames.toOunces(1.0, "cup"))
     }
+
+    @Test
+    fun gramAmountsRoundToOneDecimal() {
+        assertEquals(56.7, UnitNames.roundGrams(56.699, "g"), 0.0)
+        assertEquals(113.4, UnitNames.roundGrams(113.398, "grams"), 0.0)
+        assertEquals(0.1, UnitNames.roundGrams(0.02, "g"), 0.0)
+        assertEquals(1.25, UnitNames.roundGrams(1.25, "cup"), 0.0)
+        assertTrue(UnitNames.usesOneDecimal("g"))
+        assertTrue(UnitNames.usesOneDecimal("oz"))
+        assertFalse(UnitNames.usesOneDecimal("kg"))
+    }
 }
