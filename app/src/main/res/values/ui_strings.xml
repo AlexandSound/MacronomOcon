@@ -20,6 +20,18 @@
     <string name="add_ingredient">Add ingredient</string>
     <string name="use_soon">Use soon</string>
     <string name="all_ingredients">All ingredients</string>
+    <string name="select_menu_button">Select…</string>
+    <string name="select_all_on_screen">Select all</string>
+    <string name="select_all_expired">Select expired</string>
+    <plurals name="items_selected">
+        <item quantity="one">%1$d item selected</item>
+        <item quantity="other">%1$d items selected</item>
+    </plurals>
+    <string name="delete_selected">Delete</string>
+    <string name="delete_confirmation_title">Delete selected items?</string>
+    <string name="delete_confirmation_body">Are you sure you want to delete the selected item(s) from your pantry? This action cannot be undone.</string>
+    <string name="confirm_delete">Delete</string>
+    <string name="clear_selection">Deselect all</string>
     <string name="empty_pantry">A fresh start</string>
     <string name="empty_pantry_body">Add an ingredient to discover what you can cook.</string>
     <string name="empty_expiring">Everything is looking fresh.</string>
@@ -31,6 +43,9 @@
     <string name="recipes_title">Something delicious\nis waiting.</string>
     <string name="recipes_subtitle">Recipes inspired by the ingredients in your kitchen.</string>
     <string name="search_recipes">Search recipes</string>
+    <string name="share_recipe">Share</string>
+    <string name="share_chooser_title">Share recipe</string>
+    <string name="share_message">Check out this recipe: %1$s\n%2$s</string>
     <string name="search">Search</string>
     <string name="for_you">For you</string>
     <string name="saved_recipes">Saved</string>
