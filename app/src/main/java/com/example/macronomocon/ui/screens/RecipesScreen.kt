@@ -35,7 +35,9 @@ import com.example.macronomocon.ui.common.ViewState
 import com.example.macronomocon.ui.components.EmptyState
 import com.example.macronomocon.ui.components.RecipeCard
 import com.example.macronomocon.ui.components.ScreenHeading
+import com.example.macronomocon.ui.components.SpoonacularAttribution
 import com.example.macronomocon.ui.components.StateFeedback
+import com.example.macronomocon.ui.components.needsSpoonacularAttribution
 import com.example.macronomocon.ui.recipe.RecipeState
 
 enum class RecipeFilter { ALL, SAVED, BLOCKED }
@@ -196,6 +198,9 @@ fun RecipesScreen(
             items(visible, key = {
                 it.recipeId
             }) { recipe -> RecipeCard(recipe, pantry) { onOpen(recipe) } }
+            if (needsSpoonacularAttribution(visible)) {
+                item { SpoonacularAttribution() }
+            }
         }
     }
     if (showFilters && filter != RecipeFilter.BLOCKED) {

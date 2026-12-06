@@ -163,4 +163,7 @@
     <string name="retry_blocked_recipes">Reload blocked recipes</string>
     <string name="error_load_blocked_recipes">Unable to load blocked recipes</string>
     <string name="error_unblock_recipe">Unable to unblock this recipe</string>
+    <!-- feature: spoonacular-attribution -->
+    <string name="spoonacular_attribution">Powered by Spoonacular</string>
+    <string name="spoonacular_attribution_description">Powered by Spoonacular. Opens spoonacular.com in your browser.</string>
 </resources>

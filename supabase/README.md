@@ -127,7 +127,9 @@ Remaining integration:
   atomic RPC described below; deploy its migration before testing the updated meal flow.
 - Barcode lookup uses Spoonacular's UPC endpoint and then ingredient search; Open Food Facts
   can replace or supplement it.
-- Spoonacular's free plan requires attribution; add it before publishing the app.
+- Spoonacular's free plan requires attribution. The app shows a "Powered by Spoonacular" link
+  (https://spoonacular.com/food-api) on the Kitchen and Recipes lists and on Spoonacular recipe
+  details; custom and demo recipes do not show it.
 - Test two separate accounts to confirm read/write isolation and account deletion.
 
 Only store user-authored pantry/custom recipe/comment data and permitted references here. This schema does not grant

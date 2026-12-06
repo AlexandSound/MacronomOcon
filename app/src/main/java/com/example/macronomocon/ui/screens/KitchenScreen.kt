@@ -25,8 +25,10 @@ import com.example.macronomocon.ui.common.ViewState
 import com.example.macronomocon.ui.components.EmptyState
 import com.example.macronomocon.ui.components.RecipeCard
 import com.example.macronomocon.ui.components.ScreenHeading
+import com.example.macronomocon.ui.components.SpoonacularAttribution
 import com.example.macronomocon.ui.components.StateFeedback
 import com.example.macronomocon.ui.components.WarmButton
+import com.example.macronomocon.ui.components.needsSpoonacularAttribution
 import com.example.macronomocon.ui.recipe.RecipeState
 
 private const val FEATURED_RECIPE_COUNT = 3
@@ -88,9 +90,13 @@ fun KitchenScreen(
                 )
             }
         }
-        items(recipes.take(FEATURED_RECIPE_COUNT), key = {
+        val featured = recipes.take(FEATURED_RECIPE_COUNT)
+        items(featured, key = {
             it.recipeId
         }) { recipe -> RecipeCard(recipe, items) { openRecipe(recipe) } }
+        if (needsSpoonacularAttribution(featured)) {
+            item { SpoonacularAttribution() }
+        }
     }
 }
 

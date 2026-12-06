@@ -38,8 +38,10 @@ import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.ui.account.CommentState
 import com.example.macronomocon.ui.common.ViewState
 import com.example.macronomocon.ui.components.RecipeSymbol
+import com.example.macronomocon.ui.components.SpoonacularAttribution
 import com.example.macronomocon.ui.components.StateFeedback
 import com.example.macronomocon.ui.components.WarmButton
+import com.example.macronomocon.ui.components.isSpoonacularSourced
 import com.example.macronomocon.ui.components.quantityLabel
 import kotlinx.coroutines.launch
 
@@ -91,6 +93,9 @@ fun RecipeDetailScreen(
                 recipe.imageUrl,
                 Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp))
             )
+        }
+        if (recipe.isSpoonacularSourced()) {
+            item { SpoonacularAttribution() }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
