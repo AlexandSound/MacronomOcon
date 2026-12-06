@@ -43,6 +43,8 @@ enum class UiMessage(@param:StringRes val resourceId: Int) {
     ERROR_LOAD_THIS_RECIPE(R.string.error_load_this_recipe),
     ERROR_SAVE_THIS_FAVORITE(R.string.error_save_this_favorite),
     ERROR_BLOCK_THIS_RECIPE(R.string.error_block_this_recipe),
+    ERROR_LOAD_BLOCKED_RECIPES(R.string.error_load_blocked_recipes),
+    ERROR_UNBLOCK_RECIPE(R.string.error_unblock_recipe),
     ERROR_SAVE_THIS_RECIPE(R.string.error_save_this_recipe),
     ERROR_SHARE_THIS_RECIPE(R.string.error_share_this_recipe);
 
