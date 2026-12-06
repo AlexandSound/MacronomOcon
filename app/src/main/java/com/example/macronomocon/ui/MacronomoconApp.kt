@@ -305,7 +305,8 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                         recommendations()
                                     },
                                     ::openRecipe,
-                                    recipes::clearError
+                                    recipes::clearError,
+                                    onApplyFilters = recipes::applyFilters
                                 )
                                 Destination.PROFILE -> ProfileScreen(
                                     accountState,

@@ -83,6 +83,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation("io.ktor:ktor-client-mock:3.2.2")
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.core.ktx)
     testImplementation(libs.androidx.work.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))

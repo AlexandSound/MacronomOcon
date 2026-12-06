@@ -14,7 +14,8 @@ import com.example.macronomocon.ui.common.UiMessage
 data class RecipeState(
     val recipes: List<Recipe> = emptyList(),
     val selectedRecipe: Recipe? = null,
-    val shareLink: String? = null
+    val shareLink: String? = null,
+    val filters: RecipeFilters = RecipeFilters()
 )
 
 class RecipeViewModel(private val repository: RecipeRepository) :
@@ -26,7 +27,7 @@ class RecipeViewModel(private val repository: RecipeRepository) :
             allRecipes = emptyList()
             updateData { it.copy(recipes = emptyList()) }
             allRecipes = repository.search(name, preferences)
-            updateData { it.copy(recipes = allRecipes) }
+            updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
         }
 
     fun findRecipes(
@@ -36,7 +37,7 @@ class RecipeViewModel(private val repository: RecipeRepository) :
         allRecipes = emptyList()
         updateData { it.copy(recipes = emptyList()) }
         allRecipes = repository.findByIngredients(ingredients, preferences)
-        updateData { it.copy(recipes = allRecipes) }
+        updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
     }
 
     fun recommendFromPantry(user: User) = action(UiMessage.ERROR_RETRIEVE_RECIPES) {
@@ -44,29 +45,22 @@ class RecipeViewModel(private val repository: RecipeRepository) :
         allRecipes = emptyList()
         updateData { it.copy(recipes = emptyList()) }
         allRecipes = repository.recommendFromPantry(snapshot)
-        updateData { it.copy(recipes = allRecipes) }
+        updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
     }
 
     fun loadSaved(ids: Set<String>) = action(UiMessage.ERROR_RETRIEVE_RECIPES) {
         allRecipes = repository.findByIds(ids)
-        updateData { it.copy(recipes = allRecipes) }
+        updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
     }
 
     fun applyFilters(
-        mealType: MealType? = null,
-        difficulty: Difficulty? = null,
-        maxTime: Int? = null
+        mealTypes: Set<MealType> = emptySet(),
+        difficulties: Set<Difficulty> = emptySet(),
+        maxMinutes: Int? = null
     ) {
-        require(maxTime == null || maxTime >= 0)
-        updateData {
-            it.copy(
-                recipes = allRecipes.filter { r ->
-                    (mealType == null || r.mealType == mealType) &&
-                        (difficulty == null || r.difficulty == difficulty) &&
-                        (maxTime == null || r.totalTime() <= maxTime)
-                }
-            )
-        }
+        // Copy selections so a caller cannot change the active filters by mutating its sets.
+        val filters = RecipeFilters(mealTypes.toSet(), difficulties.toSet(), maxMinutes)
+        updateData { it.copy(filters = filters, recipes = allRecipes.filter(filters::matches)) }
     }
 
     fun loadRecipe(recipeId: String) = action(UiMessage.ERROR_LOAD_THIS_RECIPE) {
@@ -93,7 +87,7 @@ class RecipeViewModel(private val repository: RecipeRepository) :
 
     fun loadCustom() = action(UiMessage.ERROR_RETRIEVE_RECIPES) {
         allRecipes = repository.customRecipes()
-        updateData { it.copy(recipes = allRecipes) }
+        updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
     }
 
     fun saveCustomRecipe(recipe: Recipe) = action(UiMessage.ERROR_SAVE_THIS_RECIPE) {
@@ -105,7 +99,9 @@ class RecipeViewModel(private val repository: RecipeRepository) :
         val saved = repository.updateCustom(recipe)
         fun List<Recipe>.replaced() = map { if (it.recipeId == saved.recipeId) saved else it }
         allRecipes = allRecipes.replaced()
-        updateData { it.copy(recipes = it.recipes.replaced(), selectedRecipe = saved) }
+        updateData {
+            it.copy(recipes = allRecipes.filter(it.filters::matches), selectedRecipe = saved)
+        }
     }
 
     fun shareRecipe(recipe: Recipe) = action(UiMessage.ERROR_SHARE_THIS_RECIPE) {

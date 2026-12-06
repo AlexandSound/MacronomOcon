@@ -66,6 +66,10 @@ object CustomRecipeMapper {
         cookTime = json.int("cook_time")?.coerceAtLeast(0) ?: 0,
         difficulty = enumOrNull<Difficulty>(json.string("difficulty")) ?: Difficulty.EASY,
         mealType = enumOrNull<MealType>(json.string("meal_type")) ?: MealType.DINNER,
+        mealTypeKnown = enumOrNull<MealType>(json.string("meal_type")) != null,
+        difficultyKnown = enumOrNull<Difficulty>(json.string("difficulty")) != null,
+        completionTimeKnown = json.int("prep_time")?.let { it >= 0 } == true &&
+            json.int("cook_time")?.let { it >= 0 } == true,
         cuisine = json.string("cuisine").orEmpty(),
         toolsNeeded = json.array("tools_needed").mapNotNull { it.content() },
         // Rows are user-edited, so one malformed ingredient is skipped instead of failing the recipe.
