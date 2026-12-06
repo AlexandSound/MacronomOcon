@@ -1,5 +1,6 @@
 package com.example.macronomocon.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.macronomocon.R
@@ -47,6 +50,9 @@ fun RecipeDetailScreen(
     user: User?,
     comments: ViewState<CommentState>,
     busy: Boolean,
+    shareLink: String? = null,
+    onShare: () -> Unit = {},
+    onShareLinkConsumed: () -> Unit = {},
     onFavorite: () -> Unit,
     onBlock: () -> Unit,
     onCook: () -> Unit,
@@ -58,7 +64,24 @@ fun RecipeDetailScreen(
     var confirmMeal by rememberSaveable(recipe.recipeId) { mutableStateOf(false) }
     var draft by rememberSaveable(recipe.recipeId) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val canCook = Pantry(pantry).hasIngredients(recipe)
+
+    val shareChooserTitle = stringResource(R.string.share_chooser_title)
+    val shareMessage = stringResource(R.string.share_message, recipe.name, shareLink.orEmpty())
+
+    LaunchedEffect(shareLink) {
+        if (shareLink != null) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, recipe.name)
+                putExtra(Intent.EXTRA_TEXT, shareMessage)
+            }
+            context.startActivity(Intent.createChooser(send, shareChooserTitle))
+            onShareLinkConsumed()
+        }
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(24.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
@@ -104,6 +127,9 @@ fun RecipeDetailScreen(
                             Text(stringResource(R.string.do_not_recommend))
                         }
                     }
+                }
+                TextButton(onClick = onShare, enabled = !busy) {
+                    Text(stringResource(R.string.share_recipe))
                 }
             }
         }

@@ -48,6 +48,17 @@
                     android:host="login-callback"
                     android:scheme="macronomocon" />
             </intent-filter>
+            <!-- Shared Recipe redirect: macronomocon://recipe?id=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="recipe"
+                    android:scheme="macronomocon" />
+            </intent-filter>
         </activity>
     </application>
 

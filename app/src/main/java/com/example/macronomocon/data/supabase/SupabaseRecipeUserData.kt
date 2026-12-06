@@ -1,11 +1,13 @@
 package com.example.macronomocon.data.supabase
 
+import android.util.Log
 import com.example.macronomocon.data.repository.RecipeUserDataSource
 import com.example.macronomocon.domain.model.BlockedRecipe
 import com.example.macronomocon.domain.model.Recipe
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
+import java.util.UUID
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,6 +21,10 @@ class SupabaseRecipeUserData(private val connection: SupabaseConnection) : Recip
     companion object {
         const val TABLE = "recipe_bookmarks"
         const val CUSTOM_TABLE = "custom_recipes"
+        const val SHARED_TABLE = "shared_recipes"
+        const val DEEP_LINK_SCHEME = "macronomocon"
+        const val DEEP_LINK_HOST = "recipe"
+        private const val LOG_TAG = "SupabaseRecipeUserData"
     }
 
     override suspend fun blockedRecipeIds(): Set<String> = bookmarkIds(connection, "blocked")
@@ -73,9 +79,23 @@ class SupabaseRecipeUserData(private val connection: SupabaseConnection) : Recip
         }.decodeSingle<JsonObject>()
     )
 
-    // Not exposed in the UI yet; share links need their own flow.
-    override suspend fun createShareLink(recipeId: String): String =
-        error("Recipe sharing is not available yet")
+    override suspend fun createShareLink(recipeId: String): String {
+        val user = connection.client.auth.currentUserOrNull()
+        val shareId = UUID.randomUUID().toString()
+        if (user != null) {
+            runCatching {
+                connection.createQuery(SHARED_TABLE).insert(
+                    buildJsonObject {
+                        put("id", shareId)
+                        put("user_id", user.id)
+                        put("recipe_id", recipeId)
+                    }
+                )
+            }.onFailure { Log.w(LOG_TAG, "shared_recipes insert failed", it) }
+        }
+        // The link opens the recipe by ID; the shared_recipes row only records who shared what.
+        return "$DEEP_LINK_SCHEME://$DEEP_LINK_HOST?id=$recipeId"
+    }
 
     private suspend fun upsert(recipeId: String, values: JsonObjectBuilder.() -> Unit) {
         val userId = requireNotNull(connection.client.auth.currentUserOrNull()).id

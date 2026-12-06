@@ -53,7 +53,11 @@ class AuthAppContainer(private val context: Context) : AppContainer {
     override fun barcodeScanner(): BarcodeScanner = GoogleCodeScanner(context)
 
     override fun handleAuthRedirect(intent: Intent) {
-        if (authConfigured && intent.data?.scheme == REDIRECT_SCHEME) client.handleDeeplinks(intent)
+        val data = intent.data
+        // Only login-callback is an auth redirect; macronomocon://recipe links are handled by MainActivity.
+        if (authConfigured && data?.scheme == REDIRECT_SCHEME && data.host == REDIRECT_HOST) {
+            client.handleDeeplinks(intent)
+        }
     }
 
     companion object {

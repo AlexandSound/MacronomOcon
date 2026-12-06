@@ -87,7 +87,11 @@ enum class Destination(@param:StringRes val label: Int, @param:DrawableRes val i
 }
 
 @Composable
-fun MacronomoconApp(container: AppContainer) {
+fun MacronomoconApp(
+    container: AppContainer,
+    initialRecipeId: String? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val factory = remember(container) { container.viewModelFactory() }
     val account: AccountViewModel = viewModel(factory = factory)
     val state by account.uiState.collectAsStateWithLifecycle()
@@ -106,13 +110,18 @@ fun MacronomoconApp(container: AppContainer) {
         )
     } else {
         key(state.data.user?.userId) {
-            SignedInApp(container, account)
+            SignedInApp(container, account, initialRecipeId, onDeepLinkConsumed)
         }
     }
 }
 
 @Composable
-private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
+private fun SignedInApp(
+    container: AppContainer,
+    account: AccountViewModel,
+    initialRecipeId: String? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val factory = remember(container, account) {
         container.viewModelFactory { account.uiState.value.data.user }
     }
@@ -144,7 +153,13 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
     var filter by rememberSaveable { mutableStateOf(RecipeFilter.ALL) }
     var recipeQuery by rememberSaveable { mutableStateOf("") }
     // Keep the selected recipe ID across recreation.
-    var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailKey by rememberSaveable { mutableStateOf<String?>(initialRecipeId) }
+    LaunchedEffect(initialRecipeId) {
+        if (initialRecipeId != null) {
+            detailKey = initialRecipeId
+            onDeepLinkConsumed()
+        }
+    }
     var showAdd by rememberSaveable { mutableStateOf(false) }
     val savedTabs = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
@@ -241,6 +256,9 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                     accountState.data.user,
                                     commentState,
                                     recipeState.isLoading || pantryState.isLoading,
+                                    shareLink = recipeState.data.shareLink,
+                                    onShare = { recipes.shareRecipe(recipe) },
+                                    onShareLinkConsumed = recipes::consumeShareLink,
                                     onFavorite = {
                                         scope.launch {
                                             recipes.setFavorite(
@@ -299,9 +317,9 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                 Destination.PANTRY -> PantryScreen(pantryState, {
                                     pantry.beginAdding()
                                     showAdd = true
-                                }, { id ->
+                                }, { ids ->
                                     scope.launch {
-                                        pantry.removeSelected(setOf(id)).join()
+                                        pantry.removeSelected(ids).join()
                                         recommendations()
                                     }
                                 }, pantry::clearError)
