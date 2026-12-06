@@ -7,9 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -104,5 +106,23 @@ class RecipeFiltersUiTest {
         compose.onNodeWithText("Maximum minutes").performScrollTo().performTextReplacement("")
         compose.onNodeWithText("Done").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(fixture.recipes, vm.uiState.value.data.recipes) }
+    }
+
+    @Test
+    fun filterControlsAreHiddenOnTheBlockedTab() {
+        vm.applyFilters(mealTypes = setOf(MealType.LUNCH))
+        compose.setContent {
+            val state by vm.uiState.collectAsState()
+            MacronomOconTheme {
+                RecipesScreen(
+                    state, emptyList(), emptySet(), RecipeFilter.BLOCKED,
+                    onFilter = {}, onSearch = {}, onOpen = {},
+                    onDismiss = {}, onApplyFilters = vm::applyFilters
+                )
+            }
+        }
+        compose.onNodeWithText("Blocked Recipes").assertIsDisplayed()
+        compose.onAllNodesWithText("Filters").assertCountEquals(0)
+        compose.onAllNodesWithText("Clear filters").assertCountEquals(0)
     }
 }
