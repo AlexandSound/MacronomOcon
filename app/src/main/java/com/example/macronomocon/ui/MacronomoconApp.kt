@@ -120,6 +120,9 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
     val recipes: RecipeViewModel = viewModel(factory = factory)
     val kitchenRecipes: RecipeViewModel =
         viewModel(key = Destination.KITCHEN.name, factory = factory)
+    // Keep blocked-list loading and errors separate from recipe search results.
+    val blockedRecipes: RecipeViewModel = viewModel(key = "blocked-recipes", factory = factory)
+    val blockedState by blockedRecipes.uiState.collectAsStateWithLifecycle()
     val pantryState by pantry.uiState.collectAsStateWithLifecycle()
     val darkSetting by container.appearance.darkMode.collectAsStateWithLifecycle()
     val recipeState by recipes.uiState.collectAsStateWithLifecycle()
@@ -175,7 +178,7 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
         kitchenRecipes.recommendFromPantry(user)
         if (filter == RecipeFilter.SAVED) {
             recipes.loadSaved(account.uiState.value.data.user?.favoriteRecipeIds.orEmpty())
-        } else {
+        } else if (filter != RecipeFilter.BLOCKED) {
             if (recipeQuery.isBlank()) {
                 recipes.recommendFromPantry(user)
             } else {
@@ -194,6 +197,11 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
     LaunchedEffect(container, accountState.data.user?.preferences) {
         pantry.loadPantry().join()
         recommendations()
+    }
+    LaunchedEffect(destination, filter, accountState.data.user?.userId) {
+        if (destination == Destination.RECIPES && filter == RecipeFilter.BLOCKED) {
+            blockedRecipes.loadBlockedRecipes()
+        }
     }
     LaunchedEffect(detailKey) {
         detailKey?.let {
@@ -243,6 +251,18 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                             recommendations()
                                         }
                                     },
+                                    onBlock = {
+                                        scope.launch {
+                                            recipes.blockRecipe(recipe).join()
+                                            // Keep the detail and error visible if persistence failed.
+                                            if (recipes.uiState.value.errorMessage == null) {
+                                                // A completed request must not close a different recipe.
+                                                if (detailKey == recipe.recipeId) detailKey = null
+                                                account.loadAccount().join()
+                                                recommendations()
+                                            }
+                                        }
+                                    },
                                     onCook = {
                                         scope.launch {
                                             pantry.recordMeal(recipe).join()
@@ -286,7 +306,13 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                     }
                                 }, pantry::clearError)
                                 Destination.RECIPES -> RecipesScreen(
-                                    recipeState,
+                                    if (filter ==
+                                        RecipeFilter.BLOCKED
+                                    ) {
+                                        blockedState
+                                    } else {
+                                        recipeState
+                                    },
                                     pantryState.data.items,
                                     accountState.data.user?.favoriteRecipeIds.orEmpty(),
                                     filter,
@@ -305,7 +331,25 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                         recommendations()
                                     },
                                     ::openRecipe,
-                                    recipes::clearError,
+                                    onDismiss = {
+                                        if (filter ==
+                                            RecipeFilter.BLOCKED
+                                        ) {
+                                            blockedRecipes.clearError()
+                                        } else {
+                                            recipes.clearError()
+                                        }
+                                    },
+                                    onReloadBlocked = { blockedRecipes.loadBlockedRecipes() },
+                                    onUnblock = { recipeId ->
+                                        scope.launch {
+                                            blockedRecipes.unblockRecipe(recipeId).join()
+                                            if (blockedRecipes.uiState.value.errorMessage == null) {
+                                                account.loadAccount().join()
+                                                recommendations()
+                                            }
+                                        }
+                                    },
                                     onApplyFilters = recipes::applyFilters
                                 )
                                 Destination.PROFILE -> ProfileScreen(

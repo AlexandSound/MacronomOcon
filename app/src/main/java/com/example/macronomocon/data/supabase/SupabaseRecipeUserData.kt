@@ -1,6 +1,7 @@
 package com.example.macronomocon.data.supabase
 
 import com.example.macronomocon.data.repository.RecipeUserDataSource
+import com.example.macronomocon.domain.model.BlockedRecipe
 import com.example.macronomocon.domain.model.Recipe
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -28,7 +29,25 @@ class SupabaseRecipeUserData(private val connection: SupabaseConnection) : Recip
         put("image_url", recipe.imageUrl.orEmpty())
     }
 
-    override suspend fun blockRecipe(recipeId: String) = upsert(recipeId) { put("blocked", true) }
+    override suspend fun blockRecipe(recipe: Recipe) = upsert(recipe.recipeId) {
+        put("blocked", true)
+        put("title", recipe.name)
+        put("image_url", recipe.imageUrl.orEmpty())
+    }
+
+    override suspend fun blockedRecipes(): List<BlockedRecipe> = connection.createQuery(TABLE)
+        .select(mapOf("blocked" to "true")).map { row ->
+            BlockedRecipe(
+                row.getValue("recipe_id").let { (it as JsonPrimitive).content },
+                (row["title"] as? JsonPrimitive)?.takeUnless {
+                    it is kotlinx.serialization.json.JsonNull
+                }?.content.orEmpty()
+            )
+        }
+
+    // Only change the block flag: a saved bookmark and its metadata must survive unblocking.
+    override suspend fun unblockRecipe(recipeId: String) =
+        upsert(recipeId) { put("blocked", false) }
 
     // Postgres assigns recipe_id and user_id; returning the row gives the new ID back.
     override suspend fun saveCustom(recipe: Recipe): Recipe = CustomRecipeMapper.recipe(

@@ -1,6 +1,7 @@
 package com.example.macronomocon.ui.recipe
 
 import com.example.macronomocon.data.repository.RecipeRepository
+import com.example.macronomocon.domain.model.BlockedRecipe
 import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.MealType
@@ -15,7 +16,8 @@ data class RecipeState(
     val recipes: List<Recipe> = emptyList(),
     val selectedRecipe: Recipe? = null,
     val shareLink: String? = null,
-    val filters: RecipeFilters = RecipeFilters()
+    val filters: RecipeFilters = RecipeFilters(),
+    val blockedRecipes: List<BlockedRecipe> = emptyList()
 )
 
 class RecipeViewModel(private val repository: RecipeRepository) :
@@ -82,6 +84,19 @@ class RecipeViewModel(private val repository: RecipeRepository) :
                     r.recipeId == recipe.recipeId
                 }
             )
+        }
+    }
+
+    fun loadBlockedRecipes() = action(UiMessage.ERROR_LOAD_BLOCKED_RECIPES) {
+        val blocked = repository.blockedRecipes()
+        updateData { it.copy(blockedRecipes = blocked) }
+    }
+
+    fun unblockRecipe(recipeId: String) = action(UiMessage.ERROR_UNBLOCK_RECIPE) {
+        repository.unblockRecipe(recipeId)
+        // Keep the row available for retry until the server confirms the save.
+        updateData { state ->
+            state.copy(blockedRecipes = state.blockedRecipes.filterNot { it.recipeId == recipeId })
         }
     }
 

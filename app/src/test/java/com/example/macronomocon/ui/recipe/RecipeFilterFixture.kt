@@ -5,6 +5,7 @@ import com.example.macronomocon.data.mock.MockAppContainer
 import com.example.macronomocon.data.mock.MockSeed
 import com.example.macronomocon.data.repository.RecipeRepository
 import com.example.macronomocon.data.repository.RecipeUserDataSource
+import com.example.macronomocon.domain.model.BlockedRecipe
 import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.MealType
@@ -75,7 +76,9 @@ internal class RecipeFilterFixture {
     private val storage = object : RecipeUserDataSource {
         override suspend fun blockedRecipeIds() = emptySet<String>()
         override suspend fun setFavorite(recipe: Recipe, value: Boolean) = Unit
-        override suspend fun blockRecipe(recipeId: String) = Unit
+        override suspend fun blockRecipe(recipe: Recipe) = Unit
+        override suspend fun blockedRecipes() = emptyList<BlockedRecipe>()
+        override suspend fun unblockRecipe(recipeId: String) = Unit
         override suspend fun saveCustom(recipe: Recipe) = recipe
         override suspend fun customRecipes() = recipes
         override suspend fun findCustom(recipeId: String) =
