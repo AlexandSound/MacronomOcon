@@ -11,6 +11,7 @@ import com.example.macronomocon.data.scanner.BarcodeScanner
 import com.example.macronomocon.data.settings.InMemoryAppearanceSettings
 import com.example.macronomocon.di.AppContainer
 import com.example.macronomocon.domain.model.AuthenticationResult
+import com.example.macronomocon.domain.model.BlockedRecipe
 import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.Pantry
@@ -162,10 +163,20 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
                     }
                 )
             }
-            override suspend fun blockRecipe(recipeId: String) = lock.withLock {
+            override suspend fun blockRecipe(recipe: Recipe) = lock.withLock {
+                val recipeId = recipe.recipeId
                 require(catalog.containsKey(recipeId))
                 val profile = requireNotNull(user)
                 user = profile.copy(blockedRecipeIds = profile.blockedRecipeIds + recipeId)
+            }
+            override suspend fun blockedRecipes(): List<BlockedRecipe> = lock.withLock {
+                requireNotNull(user).blockedRecipeIds.map {
+                    BlockedRecipe(it, catalog[it]?.name.orEmpty())
+                }
+            }
+            override suspend fun unblockRecipe(recipeId: String) = lock.withLock {
+                val profile = requireNotNull(user)
+                user = profile.copy(blockedRecipeIds = profile.blockedRecipeIds - recipeId)
             }
             override suspend fun saveCustom(recipe: Recipe): Recipe = lock.withLock {
                 val saved = recipe.copy(recipeId = UUID.randomUUID().toString())
