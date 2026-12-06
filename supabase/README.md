@@ -215,8 +215,16 @@ pantry and loaded comments. There is no local pantry/comment store to clear.
 
 Edit profile saves display name, diets/intolerances, cuisines and cooking methods.
 The current expiry reminder setting and recipe bookmarks are preserved. Preference
-fields use comma-separated values and show supported diets/cuisines. Cooking methods
-are saved for later use; they do not filter recommendations in this implementation.
+fields use comma-separated values and show supported diets/cuisines/cooking methods.
+Cooking methods are a soft preference: they never exclude recipes. Spoonacular's
+`equipment` filter would drop every recipe lacking that exact tool, so the methods are
+not forwarded upstream. When `cookingMethods` is sent, the Edge Function validates it
+against the same allowlist as the app and asks complexSearch for 20 candidates instead
+of 10; `RecipeRepository` then ranks search, ingredient and pantry results by how many
+preferred methods each recipe's equipment, steps or title mention (`CookingMethods`,
+e.g. grilling = grill/barbecue/BBQ, baking = bake/oven). Pantry recommendations apply
+this after makeable recipes and favorites. Unrecognized methods saved before this
+change are ignored by searches and rejected when the profile is edited.
 Diets are combined with comma/AND, intolerances exclude every selected allergen, and
 cuisines are comma-separated alternatives. The client passes these filters to both
 search and pantry recommendations; the Edge Function validates and forwards only the

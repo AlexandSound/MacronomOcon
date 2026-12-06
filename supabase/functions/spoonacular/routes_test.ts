@@ -65,3 +65,39 @@ Deno.test("existing unfiltered searches and ingredient bounds still work", () =>
     route({ action: "ingredients", query: "rice" })?.[1].cuisine === undefined,
   );
 });
+
+Deno.test("cooking methods widen the candidate pool without becoming an upstream filter", () => {
+  for (
+    const body of [
+      { action: "search", query: "chicken" },
+      { action: "findByIngredients", ingredients: ["chicken"] },
+    ]
+  ) {
+    const result = route({ ...body, cookingMethods: "Grilling,baking" });
+    assert(result?.[0] === "/recipes/complexSearch");
+    assert(result[1].number === "20");
+    // Spoonacular's equipment filter would exclude recipes, so nothing method-related is sent.
+    assert(result[1].equipment === undefined);
+    assert(result[1].cookingMethods === undefined);
+    assert(!Object.values(result[1]).some((value) => value.includes("grill")));
+    assert(route({ ...body, cookingMethods: "" })?.[1].number === "10");
+  }
+});
+
+Deno.test("rejects malformed or unsupported cooking methods", () => {
+  for (
+    const cookingMethods of [
+      "grilling|baking",
+      "teleporting",
+      ["grilling"],
+      "baking,".repeat(31),
+      "a".repeat(501),
+    ]
+  ) {
+    assert(
+      route(
+        { action: "search", query: "pasta", cookingMethods } as unknown as Body,
+      ) === null,
+    );
+  }
+});

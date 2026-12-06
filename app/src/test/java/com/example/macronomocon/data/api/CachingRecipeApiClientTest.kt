@@ -88,6 +88,16 @@ class CachingRecipeApiClientTest {
     }
 
     @Test
+    fun cookingMethodsArePartOfTheCacheKey() = runTest {
+        cache.searchRecipes("pasta", UserPreferences(cookingMethods = listOf("baking")))
+        cache.searchRecipes("pasta", UserPreferences(cookingMethods = listOf("Bake")))
+        assertEquals(1, api.searches)
+        cache.searchRecipes("pasta", UserPreferences(cookingMethods = listOf("grilling")))
+        cache.searchRecipes("pasta", UserPreferences())
+        assertEquals(3, api.searches)
+    }
+
+    @Test
     fun concurrentIdenticalSearchesShareOneCall() = runTest {
         val results = listOf(
             async { cache.findByIngredients(listOf(rice, beans)) },

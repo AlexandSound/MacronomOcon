@@ -29,6 +29,7 @@ class RecipeRepositoryTest {
     private var received = emptyList<Ingredient>()
     private var requestCount = 0
     private var results = listOf(allowed, blocked, allowed)
+    private var searchResults = listOf(allowed, blocked)
     private var receivedPreferences = UserPreferences()
     private val apiRequested = mutableListOf<String>()
     private val api = object : RecipeApiClient {
@@ -46,7 +47,7 @@ class RecipeRepositoryTest {
             preferences: UserPreferences
         ): List<Recipe> {
             receivedPreferences = preferences
-            return listOf(allowed, blocked)
+            return searchResults
         }
         override suspend fun getRecipe(recipeId: String): Recipe {
             apiRequested += recipeId
@@ -193,6 +194,69 @@ class RecipeRepositoryTest {
         receivedPreferences = UserPreferences()
         repository.search("rice", preferences)
         assertEquals(preferences, receivedPreferences)
+    }
+
+    @Test
+    fun preferredCookingMethodsRankSearchResultsWithoutExcludingAny() = runTest {
+        val boiled = allowed.copy(recipeId = "boiled", instructions = listOf("Boil the rice"))
+        val grilled = allowed.copy(recipeId = "grilled", toolsNeeded = listOf("grill"))
+        val baked = allowed.copy(recipeId = "baked", instructions = listOf("Bake for 20 minutes"))
+        val both = grilled.copy(recipeId = "both", instructions = listOf("Preheat the oven"))
+        searchResults = listOf(boiled, grilled, blocked, baked, both)
+        val preferences = UserPreferences(cookingMethods = listOf("Grill", "baking"))
+        assertEquals(
+            listOf("both", "grilled", "baked", "boiled"),
+            repository.search("rice", preferences).map { it.recipeId }
+        )
+        // Without preferences, or with only unrecognized legacy text, provider order is kept.
+        assertEquals(
+            listOf("boiled", "grilled", "baked", "both"),
+            repository.search("rice", UserPreferences(cookingMethods = listOf("campfire")))
+                .map { it.recipeId }
+        )
+        results = searchResults
+        assertEquals(
+            listOf("both", "grilled", "baked", "boiled"),
+            repository.findByIngredients(listOf(rice), preferences).map { it.recipeId }
+        )
+    }
+
+    @Test
+    fun pantryRecommendationsPreferCookingMethodsAfterMakeableAndFavorites() = runTest {
+        val today = LocalDate.of(2026, 11, 29)
+        val beans = Ingredient("beans", "Beans")
+        val steamedPartial = allowed.copy(
+            recipeId = "steamed-partial",
+            instructions = listOf("Steam the rice"),
+            requirements = listOf(RecipeIngredient(rice, 500.0, "g"))
+        )
+        val twoOnHand = allowed.copy(
+            recipeId = "two",
+            requirements = listOf(
+                RecipeIngredient(rice, 500.0, "g"),
+                RecipeIngredient(beans, 2.0, "piece")
+            )
+        )
+        val favorite = twoOnHand.copy(recipeId = "favorite")
+        results = listOf(twoOnHand, steamedPartial, favorite, allowed)
+        val user = User(
+            "u",
+            "",
+            "",
+            preferences = UserPreferences(cookingMethods = listOf("steaming")),
+            favoriteRecipeIds = setOf("favorite"),
+            pantry = Pantry(
+                listOf(
+                    PantryItem(rice, 150.0, "g", today),
+                    PantryItem(beans, 1.0, "piece", today)
+                )
+            )
+        )
+        // Makeable first, then favorites; the steamed recipe outranks one with more on hand.
+        assertEquals(
+            listOf("allowed", "favorite", "steamed-partial", "two"),
+            repository.recommendFromPantry(user, today).map { it.recipeId }
+        )
     }
 
     @Test

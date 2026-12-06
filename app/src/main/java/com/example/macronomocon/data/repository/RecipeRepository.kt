@@ -2,6 +2,7 @@ package com.example.macronomocon.data.repository
 
 import com.example.macronomocon.data.api.RecipeApiClient
 import com.example.macronomocon.domain.model.BlockedRecipe
+import com.example.macronomocon.domain.model.CookingMethods
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.Pantry
 import com.example.macronomocon.domain.model.Recipe
@@ -14,11 +15,18 @@ class RecipeRepository(
     private val api: RecipeApiClient,
     private val userData: RecipeUserDataSource
 ) {
+    /** Results that use the preferred cooking methods come first (SRS 3.1.5); none are removed. */
     suspend fun search(
         name: String,
         preferences: UserPreferences = UserPreferences()
-    ): List<Recipe> =
-        if (name.isBlank()) emptyList() else visible(api.searchRecipes(name.trim(), preferences))
+    ): List<Recipe> = if (name.isBlank()) {
+        emptyList()
+    } else {
+        CookingMethods.rank(
+            visible(api.searchRecipes(name.trim(), preferences)),
+            methods(preferences)
+        )
+    }
 
     suspend fun findByIngredients(
         items: List<Ingredient>,
@@ -26,29 +34,35 @@ class RecipeRepository(
     ): List<Recipe> = if (items.isEmpty()) {
         emptyList()
     } else {
-        visible(
-            api.findByIngredients(
-                items.distinctBy {
-                    it.ingredientId
-                },
-                preferences
-            )
+        CookingMethods.rank(
+            visible(
+                api.findByIngredients(
+                    items.distinctBy {
+                        it.ingredientId
+                    },
+                    preferences
+                )
+            ),
+            methods(preferences)
         )
     }
 
     /**
      * Recipes that use any unexpired pantry ingredient (SRS 3.1.12). Recipes the pantry can make
      * entirely come first, then the rest by how many of their ingredients are on hand. Favorites
-     * lead within each group, and ties keep the provider's order (the sort is stable).
+     * lead within each group, then recipes using more preferred cooking methods (SRS 3.1.5), and
+     * ties keep the provider's order (the sort is stable).
      */
     suspend fun recommendFromPantry(user: User, today: LocalDate = LocalDate.now()): List<Recipe> {
         val stock = Pantry(user.pantry.items)
         val available = stock.items.filter { !it.isExpired(today) && it.quantity > 0 }
+        val methods = methods(user.preferences)
         return findByIngredients(available.map { it.ingredient }, user.preferences)
             .filter { it.hasRequiredInfo() }
             .sortedWith(
                 compareByDescending<Recipe> { stock.hasIngredients(it, today) }
                     .thenByDescending { it.recipeId in user.favoriteRecipeIds }
+                    .thenByDescending { CookingMethods.score(it, methods) }
                     .thenByDescending { it.matchCount(available) }
             )
     }
@@ -106,6 +120,9 @@ class RecipeRepository(
     }
 
     suspend fun createShareLink(r: Recipe): String = userData.createShareLink(r.recipeId)
+
+    private fun methods(preferences: UserPreferences): List<String> =
+        CookingMethods.normalize(preferences.cookingMethods)
 
     private suspend fun visible(recipes: List<Recipe>): List<Recipe> {
         val blocked = userData.blockedRecipeIds()
