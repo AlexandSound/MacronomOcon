@@ -13,6 +13,7 @@ import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import com.example.macronomocon.ui.common.StateViewModel
 import com.example.macronomocon.ui.common.UiMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -220,6 +221,7 @@ class AccountViewModel(
         // Validates authorship before the request; the server enforces it again.
         require(comment.isAuthor(requireNotNull(data.user)))
         repository.deleteComment(comment)
+        comment.imageUrl?.takeIf { it.isNotBlank() }?.let { removePhoto(it) }
         updateData { state ->
             val user = requireNotNull(state.user)
             state.copy(
@@ -229,6 +231,21 @@ class AccountViewModel(
                     }
                 )
             )
+        }
+    }
+
+    /**
+     * Removes a deleted comment's stored photo. The comment is already gone, so a failure here
+     * (logged by the store) must not surface as a failed delete.
+     */
+    private suspend fun removePhoto(imageUrl: String) {
+        val store = images ?: return
+        try {
+            store.remove(imageUrl)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ignored: Exception) {
+            // The store logs its own failures; an orphaned photo is harmless.
         }
     }
 

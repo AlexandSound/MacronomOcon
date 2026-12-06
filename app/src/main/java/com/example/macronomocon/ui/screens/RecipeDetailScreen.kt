@@ -1,18 +1,26 @@
 package com.example.macronomocon.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -24,11 +32,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.example.macronomocon.R
 import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.Pantry
@@ -59,10 +71,16 @@ fun RecipeDetailScreen(
     onPublish: suspend (String) -> Boolean,
     onLike: (Comment) -> Unit,
     onDelete: (Comment) -> Unit,
-    onDismissError: () -> Unit
+    onDismissError: () -> Unit,
+    /** Publishes a comment with a picked photo URI; null hides the photo button. */
+    onPublishPhoto: (suspend (String, String) -> Boolean)? = null
 ) {
     var confirmMeal by rememberSaveable(recipe.recipeId) { mutableStateOf(false) }
     var draft by rememberSaveable(recipe.recipeId) { mutableStateOf("") }
+    var draftPhoto by rememberSaveable(recipe.recipeId) { mutableStateOf<String?>(null) }
+    val pickPhoto = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) draftPhoto = uri.toString() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val canCook = Pantry(pantry).hasIngredients(recipe)
@@ -201,9 +219,33 @@ fun RecipeDetailScreen(
                     draft,
                     { draft = it },
                     enabled = !comments.isLoading && user != null,
+                    photoUri = draftPhoto.takeIf { onPublishPhoto != null },
+                    onPickPhoto = if (onPublishPhoto != null) {
+                        {
+                            pickPhoto.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onRemovePhoto = { draftPhoto = null },
                     onPublish = {
                         val sent = draft
-                        scope.launch { if (onPublish(sent) && draft == sent) draft = "" }
+                        val photo = draftPhoto.takeIf { onPublishPhoto != null }
+                        scope.launch {
+                            val published = if (photo != null && onPublishPhoto != null) {
+                                onPublishPhoto(sent, photo)
+                            } else {
+                                onPublish(sent)
+                            }
+                            if (published) {
+                                if (draft == sent) draft = ""
+                                if (draftPhoto == photo) draftPhoto = null
+                            }
+                        }
                     }
                 )
             }
@@ -262,7 +304,19 @@ private fun CommentRow(
             ),
             style = MaterialTheme.typography.labelLarge
         )
-        Text(comment.text)
+        if (comment.text.isNotBlank()) Text(comment.text)
+        comment.imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            AsyncImage(
+                model = url,
+                contentDescription = stringResource(R.string.comment_photo),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.outlineVariant)
+            )
+        }
         Row {
             TextButton(
                 onClick = { onLike(comment) },
@@ -299,17 +353,70 @@ private fun CommentComposer(
     text: String,
     onTextChange: (String) -> Unit,
     enabled: Boolean,
+    photoUri: String?,
+    onPickPhoto: (() -> Unit)?,
+    onRemovePhoto: () -> Unit,
     onPublish: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(text, onTextChange, modifier = Modifier.fillMaxWidth(), label = {
             Text(stringResource(R.string.comment_hint))
         }, minLines = 2)
-        WarmButton(
-            stringResource(R.string.publish_comment),
-            onPublish,
-            enabled =
-            enabled && text.isNotBlank()
+        if (photoUri != null) CommentPhotoPreview(photoUri, enabled, onRemovePhoto)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onPickPhoto != null) {
+                TextButton(onClick = onPickPhoto, enabled = enabled) {
+                    Text(
+                        stringResource(
+                            if (photoUri == null) {
+                                R.string.add_comment_photo
+                            } else {
+                                R.string.change_comment_photo
+                            }
+                        )
+                    )
+                }
+            }
+            WarmButton(
+                stringResource(R.string.publish_comment),
+                onPublish,
+                enabled =
+                enabled && (text.isNotBlank() || photoUri != null)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommentPhotoPreview(photoUri: String, enabled: Boolean, onRemove: () -> Unit) {
+    Box(
+        Modifier
+            .size(96.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        AsyncImage(
+            model = photoUri,
+            contentDescription = stringResource(R.string.comment_photo_preview),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize()
         )
+        IconButton(
+            onClick = onRemove,
+            enabled = enabled,
+            modifier = Modifier.align(Alignment.TopEnd)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.remove_comment_photo),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surface)
+            )
+        }
     }
 }
