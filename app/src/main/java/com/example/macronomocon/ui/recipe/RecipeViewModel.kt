@@ -112,4 +112,6 @@ class RecipeViewModel(private val repository: RecipeRepository) :
         val link = repository.createShareLink(recipe)
         updateData { it.copy(shareLink = link) }
     }
+
+    fun consumeShareLink() = updateData { it.copy(shareLink = null) }
 }

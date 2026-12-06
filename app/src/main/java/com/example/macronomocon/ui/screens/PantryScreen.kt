@@ -33,7 +33,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,6 +104,7 @@ fun PantryScreen(
                             selectedBorderWidth = 2.dp
                         ),
                         onClick = {
+                            if (soonOnly) selectedIds = emptySet()
                             soonOnly = false
                         },
                         label = {
@@ -120,6 +120,7 @@ fun PantryScreen(
                             selectedBorderWidth = 2.dp
                         ),
                         onClick = {
+                            if (!soonOnly) selectedIds = emptySet()
                             soonOnly = true
                         },
                         label = {

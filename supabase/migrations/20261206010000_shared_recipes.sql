@@ -13,7 +13,7 @@ create policy authenticated_shared_recipes_insert on public.shared_recipes
   for insert to authenticated with check ((select auth.uid()) = user_id);
 
 create policy authenticated_shared_recipes_select on public.shared_recipes
-  for select to authenticated using (true);
+  for select to authenticated using ((select auth.uid()) = user_id);
 
 grant select, insert on public.shared_recipes to authenticated;
 
