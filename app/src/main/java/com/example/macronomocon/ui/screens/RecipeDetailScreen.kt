@@ -54,6 +54,7 @@ fun RecipeDetailScreen(
     onShare: () -> Unit = {},
     onShareLinkConsumed: () -> Unit = {},
     onFavorite: () -> Unit,
+    onBlock: () -> Unit,
     onCook: () -> Unit,
     onPublish: suspend (String) -> Boolean,
     onLike: (Comment) -> Unit,
@@ -98,18 +99,34 @@ fun RecipeDetailScreen(
                     stringResource(R.string.recipe_time, recipe.totalTime()),
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                TextButton(onClick = onFavorite, enabled = !busy && user != null) {
-                    Text(
-                        stringResource(
-                            if (recipe.recipeId in
-                                user?.favoriteRecipeIds.orEmpty()
-                            ) {
-                                R.string.saved_recipe
-                            } else {
-                                R.string.save_recipe
-                            }
+                Row(Modifier.fillMaxWidth()) {
+                    TextButton(
+                        onClick = onFavorite,
+                        enabled = !busy && user != null,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            stringResource(
+                                if (recipe.recipeId in
+                                    user?.favoriteRecipeIds.orEmpty()
+                                ) {
+                                    R.string.saved_recipe
+                                } else {
+                                    R.string.save_recipe
+                                }
+                            )
                         )
-                    )
+                    }
+                    if (recipe.recipeId !in user?.favoriteRecipeIds.orEmpty()) {
+                        // Blocking is account-specific; do not submit during another recipe action.
+                        TextButton(
+                            onClick = onBlock,
+                            enabled = !busy && user != null,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.do_not_recommend))
+                        }
+                    }
                 }
                 TextButton(onClick = onShare, enabled = !busy) {
                     Text(stringResource(R.string.share_recipe))
