@@ -349,7 +349,8 @@ private fun SignedInApp(container: AppContainer, account: AccountViewModel) {
                                                 recommendations()
                                             }
                                         }
-                                    }
+                                    },
+                                    onApplyFilters = recipes::applyFilters
                                 )
                                 Destination.PROFILE -> ProfileScreen(
                                     accountState,

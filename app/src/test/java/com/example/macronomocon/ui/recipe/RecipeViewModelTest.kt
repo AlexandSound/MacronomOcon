@@ -1,5 +1,8 @@
 package com.example.macronomocon.ui.recipe
 
+import com.example.macronomocon.domain.model.BlockedRecipe
+import com.example.macronomocon.domain.model.Difficulty
+import com.example.macronomocon.domain.model.MealType
 import com.example.macronomocon.ui.common.UiMessage
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -18,8 +21,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecipeViewModelTest {
     private val dispatcher = StandardTestDispatcher()
-    private val fixture = RecipeBlockFixture()
-    private val vm = RecipeViewModel(fixture.repository)
+    private val filterFixture = RecipeFilterFixture()
+    private val filterVm = RecipeViewModel(filterFixture.repository)
+    private val blockFixture = RecipeBlockFixture()
+    private val blockVm = RecipeViewModel(blockFixture.repository)
+    private fun ids() = filterVm.uiState.value.data.recipes.map { it.recipeId }
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -28,121 +34,233 @@ class RecipeViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun multipleSelectionsUseOrWithinCategoriesAndAndAcrossCategories() = runTest(dispatcher) {
+        filterVm.search("Dish").join()
+        filterVm.applyFilters(
+            setOf(MealType.LUNCH, MealType.DINNER),
+            setOf(Difficulty.EASY, Difficulty.MEDIUM),
+            60
+        )
+        assertEquals(listOf("lunch"), ids())
+        filterVm.applyFilters(
+            setOf(MealType.LUNCH, MealType.DINNER),
+            setOf(Difficulty.MEDIUM, Difficulty.HARD)
+        )
+        assertEquals(listOf("lunch", "dinner"), ids())
+    }
+
+    @Test
+    fun timeLimitIsInclusiveAndIncludesBothPrepAndCookTime() = runTest(dispatcher) {
+        filterFixture.load = { listOf(filterFixture.breakfast, filterFixture.lunch, filterFixture.snack) }
+        filterVm.search("Dish").join()
+        filterVm.applyFilters(maxMinutes = 20)
+        assertEquals(listOf("breakfast", "snack"), ids())
+        filterVm.applyFilters(maxMinutes = 19)
+        assertEquals(listOf("snack"), ids())
+    }
+
+    @Test
+    fun onlyActiveCategoriesExcludeMissingInformation() = runTest(dispatcher) {
+        filterVm.search("Dish").join()
+        filterVm.applyFilters()
+        assertEquals(filterFixture.recipes, filterVm.uiState.value.data.recipes)
+        filterVm.applyFilters(mealTypes = setOf(MealType.BREAKFAST))
+        assertFalse("no-meal" in ids())
+        assertTrue("no-time" in ids())
+        filterVm.applyFilters(difficulties = setOf(Difficulty.EASY))
+        assertFalse("no-difficulty" in ids())
+        assertFalse("no-time" in ids())
+        assertTrue("no-meal" in ids())
+        filterVm.applyFilters(maxMinutes = 100)
+        assertFalse("no-time" in ids())
+        assertFalse("partial-time" in ids())
+        assertTrue("no-difficulty" in ids())
+    }
+
+    @Test
+    fun clearRestoresOriginalOrderAndDoesNotFilterAnAlreadyFilteredList() = runTest(dispatcher) {
+        filterVm.search("Dish").join()
+        filterVm.applyFilters(mealTypes = setOf(MealType.LUNCH))
+        assertEquals(listOf("lunch"), ids())
+        filterVm.applyFilters(mealTypes = setOf(MealType.DINNER))
+        assertEquals(listOf("dinner"), ids())
+        filterVm.applyFilters()
+        assertEquals(filterFixture.recipes, filterVm.uiState.value.data.recipes)
+        assertFalse(filterVm.uiState.value.data.filters.isActive)
+    }
+
+    @Test
+    fun noMatchProducesEmptyListAndInvalidLimitsDoNotChangeState() = runTest(dispatcher) {
+        filterVm.search("Dish").join()
+        filterVm.applyFilters(maxMinutes = 1)
+        assertTrue(ids().isEmpty())
+        val before = filterVm.uiState.value.data
+        for (limit in listOf(0, -1)) {
+            assertTrue(
+                runCatching {
+                    filterVm.applyFilters(maxMinutes = limit)
+                }.exceptionOrNull() is IllegalArgumentException
+            )
+            assertEquals(before, filterVm.uiState.value.data)
+        }
+    }
+
+    @Test
+    fun refreshSearchSavedAndCustomLoadsKeepActiveFilters() = runTest(dispatcher) {
+        filterVm.applyFilters(mealTypes = setOf(MealType.LUNCH))
+        filterVm.search("Dish").join()
+        assertEquals(listOf("lunch"), ids())
+        filterVm.findRecipes(listOf(filterFixture.ingredient)).join()
+        assertEquals(listOf("lunch"), ids())
+        filterVm.recommendFromPantry(requireNotNull(filterFixture.demo.accounts.findUser())).join()
+        assertEquals(listOf("lunch"), ids())
+        filterVm.loadSaved(setOf("breakfast", "lunch")).join()
+        assertEquals(listOf("lunch"), ids())
+        filterVm.loadCustom().join()
+        assertEquals(listOf("lunch"), ids())
+    }
+
+    @Test
+    fun filterChangedWhileRequestIsPendingAppliesToIncomingResults() = runTest(dispatcher) {
+        val response = CompletableDeferred<Unit>()
+        filterFixture.load = {
+            response.await()
+            filterFixture.recipes
+        }
+        val request = filterVm.search("Dish")
+        runCurrent()
+        filterVm.applyFilters(mealTypes = setOf(MealType.DINNER))
+        response.complete(Unit)
+        request.join()
+        assertEquals(listOf("dinner"), ids())
+    }
+
+    @Test
+    fun callerCannotMutateTheActiveSelections() = runTest(dispatcher) {
+        filterVm.search("Dish").join()
+        val meals = mutableSetOf(MealType.LUNCH)
+        filterVm.applyFilters(mealTypes = meals)
+        meals += MealType.DINNER
+        filterVm.search("Dish").join()
+        assertEquals(listOf("lunch"), ids())
+    }
+
+    @Test
     fun savedBlockRemovesDetailAndStaysExcludedAfterFilteringAndReload() = runTest(dispatcher) {
-        vm.search("rice").join()
-        vm.loadRecipe(fixture.recipe.recipeId).join()
-        vm.blockRecipe(fixture.recipe).join()
-        assertEquals(setOf(fixture.recipe.recipeId), fixture.blocked)
-        assertNull(vm.uiState.value.data.selectedRecipe)
-        assertEquals(listOf(fixture.other), vm.uiState.value.data.recipes)
-        vm.applyFilters()
-        assertEquals(listOf(fixture.other), vm.uiState.value.data.recipes)
+        blockVm.search("rice").join()
+        blockVm.loadRecipe(blockFixture.recipe.recipeId).join()
+        blockVm.blockRecipe(blockFixture.recipe).join()
+        assertEquals(setOf(blockFixture.recipe.recipeId), blockFixture.blocked)
+        assertNull(blockVm.uiState.value.data.selectedRecipe)
+        assertEquals(listOf(blockFixture.other), blockVm.uiState.value.data.recipes)
+        blockVm.applyFilters()
+        assertEquals(listOf(blockFixture.other), blockVm.uiState.value.data.recipes)
 
         // Fresh ViewModels must consult storage, not rely on the old screen's filtered list.
-        val reloaded = RecipeViewModel(fixture.repository)
+        val reloaded = RecipeViewModel(blockFixture.repository)
         reloaded.search("rice").join()
-        assertEquals(listOf(fixture.other), reloaded.uiState.value.data.recipes)
-        reloaded.recommendFromPantry(requireNotNull(fixture.demo.accounts.findUser())).join()
-        assertEquals(listOf(fixture.other), reloaded.uiState.value.data.recipes)
+        assertEquals(listOf(blockFixture.other), reloaded.uiState.value.data.recipes)
+        reloaded.recommendFromPantry(requireNotNull(blockFixture.demo.accounts.findUser())).join()
+        assertEquals(listOf(blockFixture.other), reloaded.uiState.value.data.recipes)
     }
 
     @Test
     fun failedBlockKeepsRecipeAndReportsErrorThenAllowsRetry() = runTest(dispatcher) {
-        vm.search("rice").join()
-        vm.loadRecipe(fixture.recipe.recipeId).join()
-        val before = vm.uiState.value.data
-        fixture.saveBlock = { throw IOException("Offline") }
-        vm.blockRecipe(fixture.recipe).join()
-        assertEquals(before, vm.uiState.value.data)
-        assertTrue(fixture.blocked.isEmpty())
-        assertEquals(UiMessage.ERROR_BLOCK_THIS_RECIPE, vm.uiState.value.errorMessage)
-        assertFalse(vm.uiState.value.isLoading)
-        fixture.saveBlock = { fixture.blocked += it }
-        vm.blockRecipe(fixture.recipe).join()
-        assertNull(vm.uiState.value.errorMessage)
-        assertNull(vm.uiState.value.data.selectedRecipe)
+        blockVm.search("rice").join()
+        blockVm.loadRecipe(blockFixture.recipe.recipeId).join()
+        val before = blockVm.uiState.value.data
+        blockFixture.saveBlock = { throw IOException("Offline") }
+        blockVm.blockRecipe(blockFixture.recipe).join()
+        assertEquals(before, blockVm.uiState.value.data)
+        assertTrue(blockFixture.blocked.isEmpty())
+        assertEquals(UiMessage.ERROR_BLOCK_THIS_RECIPE, blockVm.uiState.value.errorMessage)
+        assertFalse(blockVm.uiState.value.isLoading)
+        blockFixture.saveBlock = { blockFixture.blocked += it }
+        blockVm.blockRecipe(blockFixture.recipe).join()
+        assertNull(blockVm.uiState.value.errorMessage)
+        assertNull(blockVm.uiState.value.data.selectedRecipe)
     }
 
     @Test
     fun pendingBlockDoesNotHideRecipeBeforeTheSaveCompletes() = runTest(dispatcher) {
-        vm.search("rice").join()
-        vm.loadRecipe(fixture.recipe.recipeId).join()
+        blockVm.search("rice").join()
+        blockVm.loadRecipe(blockFixture.recipe.recipeId).join()
         val save = CompletableDeferred<Unit>()
-        fixture.saveBlock = {
+        blockFixture.saveBlock = {
             save.await()
-            fixture.blocked += it
+            blockFixture.blocked += it
         }
-        val job = vm.blockRecipe(fixture.recipe)
+        val job = blockVm.blockRecipe(blockFixture.recipe)
         runCurrent()
-        assertTrue(vm.uiState.value.isLoading)
-        assertEquals(fixture.recipe, vm.uiState.value.data.selectedRecipe)
-        assertEquals(2, vm.uiState.value.data.recipes.size)
+        assertTrue(blockVm.uiState.value.isLoading)
+        assertEquals(blockFixture.recipe, blockVm.uiState.value.data.selectedRecipe)
+        assertEquals(2, blockVm.uiState.value.data.recipes.size)
         save.complete(Unit)
         job.join()
-        assertFalse(vm.uiState.value.isLoading)
-        assertNull(vm.uiState.value.data.selectedRecipe)
+        assertFalse(blockVm.uiState.value.isLoading)
+        assertNull(blockVm.uiState.value.data.selectedRecipe)
     }
 
     @Test
     fun blockedListLoadsNamesAndUnblockRestoresSearchAndRecommendations() = runTest(dispatcher) {
-        fixture.blocked += fixture.recipe.recipeId
-        vm.loadBlockedRecipes().join()
-        assertEquals(fixture.recipe.name, vm.uiState.value.data.blockedRecipes.single().name)
-        vm.unblockRecipe(fixture.recipe.recipeId).join()
-        assertTrue(vm.uiState.value.data.blockedRecipes.isEmpty())
-        assertTrue(fixture.blocked.isEmpty())
-        val refreshed = RecipeViewModel(fixture.repository)
+        blockFixture.blocked += blockFixture.recipe.recipeId
+        blockVm.loadBlockedRecipes().join()
+        assertEquals(blockFixture.recipe.name, blockVm.uiState.value.data.blockedRecipes.single().name)
+        blockVm.unblockRecipe(blockFixture.recipe.recipeId).join()
+        assertTrue(blockVm.uiState.value.data.blockedRecipes.isEmpty())
+        assertTrue(blockFixture.blocked.isEmpty())
+        val refreshed = RecipeViewModel(blockFixture.repository)
         refreshed.search("rice").join()
-        assertTrue(fixture.recipe in refreshed.uiState.value.data.recipes)
-        refreshed.recommendFromPantry(requireNotNull(fixture.demo.accounts.findUser())).join()
-        assertTrue(fixture.recipe in refreshed.uiState.value.data.recipes)
+        assertTrue(blockFixture.recipe in refreshed.uiState.value.data.recipes)
+        refreshed.recommendFromPantry(requireNotNull(blockFixture.demo.accounts.findUser())).join()
+        assertTrue(blockFixture.recipe in refreshed.uiState.value.data.recipes)
     }
 
     @Test
     fun failedUnblockKeepsRowForRetry() = runTest(dispatcher) {
-        fixture.blocked += fixture.recipe.recipeId
-        vm.loadBlockedRecipes().join()
-        fixture.removeBlock = { throw IOException("Offline") }
-        vm.unblockRecipe(fixture.recipe.recipeId).join()
+        blockFixture.blocked += blockFixture.recipe.recipeId
+        blockVm.loadBlockedRecipes().join()
+        blockFixture.removeBlock = { throw IOException("Offline") }
+        blockVm.unblockRecipe(blockFixture.recipe.recipeId).join()
         assertEquals(
-            fixture.recipe.recipeId,
-            vm.uiState.value.data.blockedRecipes.single().recipeId
+            blockFixture.recipe.recipeId,
+            blockVm.uiState.value.data.blockedRecipes.single().recipeId
         )
-        assertEquals(UiMessage.ERROR_UNBLOCK_RECIPE, vm.uiState.value.errorMessage)
-        assertTrue(fixture.recipe.recipeId in fixture.blocked)
-        fixture.removeBlock = { fixture.blocked -= it }
-        vm.unblockRecipe(fixture.recipe.recipeId).join()
-        assertTrue(vm.uiState.value.data.blockedRecipes.isEmpty())
-        assertNull(vm.uiState.value.errorMessage)
+        assertEquals(UiMessage.ERROR_UNBLOCK_RECIPE, blockVm.uiState.value.errorMessage)
+        assertTrue(blockFixture.recipe.recipeId in blockFixture.blocked)
+        blockFixture.removeBlock = { blockFixture.blocked -= it }
+        blockVm.unblockRecipe(blockFixture.recipe.recipeId).join()
+        assertTrue(blockVm.uiState.value.data.blockedRecipes.isEmpty())
+        assertNull(blockVm.uiState.value.errorMessage)
     }
 
     @Test
     fun legacyBlockCanBeRemovedEvenWhenRecipeLookupFails() = runTest(dispatcher) {
-        fixture.blocked += "removed-provider-recipe"
-        fixture.recipeUnavailable = true
-        vm.loadBlockedRecipes().join()
+        blockFixture.blocked += "removed-provider-recipe"
+        blockFixture.recipeUnavailable = true
+        blockVm.loadBlockedRecipes().join()
         assertEquals(
             "removed-provider-recipe",
-            vm.uiState.value.data.blockedRecipes.single().recipeId
+            blockVm.uiState.value.data.blockedRecipes.single().recipeId
         )
-        assertNull(vm.uiState.value.errorMessage)
-        vm.unblockRecipe("removed-provider-recipe").join()
-        assertTrue(fixture.blocked.isEmpty())
+        assertNull(blockVm.uiState.value.errorMessage)
+        blockVm.unblockRecipe("removed-provider-recipe").join()
+        assertTrue(blockFixture.blocked.isEmpty())
     }
 
     @Test
     fun storedTitlesDoNotRequireRecipeProviderAndListFailureCanRetry() = runTest(dispatcher) {
-        fixture.recipeUnavailable = true
-        fixture.loadBlocks = { throw IOException("Offline") }
-        vm.loadBlockedRecipes().join()
-        assertEquals(UiMessage.ERROR_LOAD_BLOCKED_RECIPES, vm.uiState.value.errorMessage)
-        fixture.loadBlocks = {
+        blockFixture.recipeUnavailable = true
+        blockFixture.loadBlocks = { throw IOException("Offline") }
+        blockVm.loadBlockedRecipes().join()
+        assertEquals(UiMessage.ERROR_LOAD_BLOCKED_RECIPES, blockVm.uiState.value.errorMessage)
+        blockFixture.loadBlocks = {
             listOf(
-                com.example.macronomocon.domain.model.BlockedRecipe("old-recipe", "Stored title")
+                BlockedRecipe("old-recipe", "Stored title")
             )
         }
-        vm.loadBlockedRecipes().join()
-        assertEquals("Stored title", vm.uiState.value.data.blockedRecipes.single().name)
-        assertNull(vm.uiState.value.errorMessage)
+        blockVm.loadBlockedRecipes().join()
+        assertEquals("Stored title", blockVm.uiState.value.data.blockedRecipes.single().name)
+        assertNull(blockVm.uiState.value.errorMessage)
     }
 }

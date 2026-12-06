@@ -12,7 +12,11 @@ data class Recipe(
     val toolsNeeded: List<String>,
     val requirements: List<RecipeIngredient> = emptyList(),
     val imageUrl: String? = null,
-    val requirementsComplete: Boolean = true
+    val requirementsComplete: Boolean = true,
+    // Provider fallbacks remain displayable, but must not satisfy filters for missing data.
+    val mealTypeKnown: Boolean = true,
+    val difficultyKnown: Boolean = true,
+    val completionTimeKnown: Boolean = true
 ) {
     companion object {
         /** Recipes with a total time under this many minutes count as quick. */

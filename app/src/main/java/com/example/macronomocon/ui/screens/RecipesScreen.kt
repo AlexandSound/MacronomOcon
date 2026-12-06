@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.macronomocon.R
+import com.example.macronomocon.domain.model.Difficulty
+import com.example.macronomocon.domain.model.MealType
 import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.ui.common.ViewState
@@ -48,9 +50,11 @@ fun RecipesScreen(
     onSearch: (String) -> Unit,
     onOpen: (Recipe) -> Unit,
     onDismiss: () -> Unit,
+    onApplyFilters: (Set<MealType>, Set<Difficulty>, Int?) -> Unit = { _, _, _ -> },
     onUnblock: (String) -> Unit = {},
     onReloadBlocked: () -> Unit = {}
 ) {
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val visible = state.data.recipes.filter { recipe ->
         when (filter) {
@@ -152,14 +156,40 @@ fun RecipesScreen(
                 }
             }
         } else {
+            // Filters only narrow recipe results; they do not apply to the Blocked list.
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showFilters = true }) {
+                        Text(stringResource(R.string.recipe_filters))
+                    }
+                    if (state.data.filters.isActive) {
+                        TextButton(onClick = { onApplyFilters(emptySet(), emptySet(), null) }) {
+                            Text(stringResource(R.string.clear_recipe_filters))
+                        }
+                    }
+                }
+            }
             item { StateFeedback(state, onDismiss) }
             if (visible.isEmpty() &&
-                !state.isLoading
+                !state.isLoading &&
+                state.errorMessage == null
             ) {
                 item {
                     EmptyState(
-                        stringResource(R.string.no_recipes),
-                        stringResource(R.string.no_recipes_body)
+                        stringResource(
+                            if (state.data.filters.isActive) {
+                                R.string.no_matching_recipes
+                            } else {
+                                R.string.no_recipes
+                            }
+                        ),
+                        stringResource(
+                            if (state.data.filters.isActive) {
+                                R.string.no_matching_recipes_body
+                            } else {
+                                R.string.no_recipes_body
+                            }
+                        )
                     )
                 }
             }
@@ -167,5 +197,8 @@ fun RecipesScreen(
                 it.recipeId
             }) { recipe -> RecipeCard(recipe, pantry) { onOpen(recipe) } }
         }
+    }
+    if (showFilters && filter != RecipeFilter.BLOCKED) {
+        RecipeFiltersSheet(state.data.filters, onApplyFilters) { showFilters = false }
     }
 }

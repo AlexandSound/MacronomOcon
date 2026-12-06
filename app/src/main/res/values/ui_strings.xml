@@ -127,6 +127,17 @@
     <string name="password_updated">Your password has been updated.</string>
     <string name="error_update_email">Could not change your email. Check the address and try again.</string>
     <string name="error_update_password">Could not change your password. Try a stronger password or sign in again and retry.</string>
+    <string name="recipe_filters">Filters</string>
+    <string name="filter_recipes_title">Filter recipes</string>
+    <string name="filter_meal_types">Meal types</string>
+    <string name="filter_difficulties">Difficulty</string>
+    <string name="filter_max_minutes">Maximum minutes</string>
+    <string name="filter_time_help">Includes preparation and cooking. Leave blank for no time limit.</string>
+    <string name="filter_invalid_minutes">Enter a positive whole number.</string>
+    <string name="clear_recipe_filters">Clear filters</string>
+    <string name="recipe_filters_done">Done</string>
+    <string name="no_matching_recipes">No matching recipes.</string>
+    <string name="no_matching_recipes_body">Change or clear your filters to see more recipes.</string>
     <string name="blocked_recipes_tab">Blocked</string>
     <string name="blocked_recipes_title">Blocked Recipes</string>
     <string name="blocked_recipes_body">These recipes are excluded from recommendations and search. Unblock one to allow it again.</string>

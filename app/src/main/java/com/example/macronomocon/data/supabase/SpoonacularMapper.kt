@@ -29,9 +29,18 @@ object SpoonacularMapper {
 
     fun recipe(json: JsonObject): Recipe {
         val ready = json.int("readyInMinutes")?.coerceAtLeast(0) ?: 0
-        val prep = json.int("preparationMinutes")?.takeIf { it >= 0 } ?: 0
-        val cook = json.int("cookingMinutes")?.takeIf { it >= 0 }
-            ?: (ready - prep).coerceAtLeast(0)
+        val reportedPrep = json.int("preparationMinutes")?.takeIf { it >= 0 }
+        val reportedCook = json.int("cookingMinutes")?.takeIf { it >= 0 }
+        val prep = reportedPrep ?: if (reportedCook != null) {
+            (ready - reportedCook).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val cook = reportedCook ?: (ready - prep).coerceAtLeast(0)
+        val hasDuration = ready > 0 || (reportedPrep != null && reportedCook != null)
+        val completeTime = hasDuration && prep.toLong() + cook > 0
+        val mappedMealType =
+            mealType(json.array("dishTypes").mapNotNull { it.content()?.lowercase() })
         val steps = json.array("analyzedInstructions").flatMap { it.jsonObject.array("steps") }
             .map { it.jsonObject }
         val rawRequirements = json.array("extendedIngredients")
@@ -47,7 +56,10 @@ object SpoonacularMapper {
                 prep + cook <= MEDIUM_MAX_MINUTES -> Difficulty.MEDIUM
                 else -> Difficulty.HARD
             },
-            mealType = mealType(json.array("dishTypes").mapNotNull { it.content() }),
+            mealType = mappedMealType ?: MealType.DINNER,
+            mealTypeKnown = mappedMealType != null,
+            completionTimeKnown = completeTime,
+            difficultyKnown = completeTime,
             cuisine = json.array("cuisines").firstNotNullOfOrNull { it.content() }.orEmpty(),
             toolsNeeded = steps.flatMap { it.array("equipment") }
                 .mapNotNull { it.jsonObject.string("name") }.distinct(),
@@ -93,13 +105,14 @@ object SpoonacularMapper {
     private val SNACK_TYPES = setOf("snack", "appetizer", "fingerfood", "starter")
 
     /** First match wins, so a smoothie tagged "breakfast" and "beverage" stays Breakfast. */
-    private fun mealType(dishTypes: List<String>): MealType = when {
+    private fun mealType(dishTypes: List<String>): MealType? = when {
         dishTypes.any { it in setOf("breakfast", "brunch", "morning meal") } -> MealType.BREAKFAST
         dishTypes.any { it == "dessert" } -> MealType.DESSERT
         dishTypes.any { it in setOf("beverage", "drink") } -> MealType.DRINK
         dishTypes.any { it in SNACK_TYPES } -> MealType.SNACK
         dishTypes.any { it in setOf("lunch", "salad", "soup") } -> MealType.LUNCH
-        else -> MealType.DINNER
+        dishTypes.any { it in setOf("dinner", "main course", "main dish") } -> MealType.DINNER
+        else -> null
     }
 
     private fun JsonObject.array(key: String): JsonArray =
