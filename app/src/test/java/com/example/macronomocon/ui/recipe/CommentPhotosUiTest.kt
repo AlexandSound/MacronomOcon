@@ -70,12 +70,11 @@ class CommentPhotosUiTest {
             comments = listOf(
                 Comment(
                     "c1",
-                    recipe.recipeId,
                     "other",
                     "Char the peppers",
                     imageUrl = "https://cdn.example.com/comment-images/other/1.jpg"
                 ),
-                Comment("c2", recipe.recipeId, "other", "No photo here")
+                Comment("c2", "other", "No photo here")
             )
         )
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Char the peppers"))

@@ -18,7 +18,8 @@ data class Recipe(
     val difficultyKnown: Boolean = true,
     val completionTimeKnown: Boolean = true,
     /** Number of servings when known; provider recipes may leave it unset. */
-    val servings: Int? = null
+    val servings: Int? = null,
+    val comments: List<Comment> = emptyList()
 ) {
     companion object {
         /** Recipes with a total time under this many minutes count as quick. */
@@ -55,6 +56,28 @@ data class Recipe(
         require(index in requirements.indices) { "Unknown recipe ingredient" }
         return copy(requirements = requirements.filterIndexed { i, _ -> i != index })
     }
+
+    /**
+     * The recipe owns its comments (composition); replacing the list keeps them in order
+     * (SRS 3.1.20-3.1.22).
+     */
+    fun replaceComments(comments: List<Comment>): Recipe = copy(comments = comments)
+
+    /** Adds a published comment (SRS 3.1.20); one with the same ID is replaced. */
+    fun addComment(comment: Comment): Recipe =
+        copy(comments = comments.filterNot { it.commentId == comment.commentId } + comment)
+
+    /** Replaces a comment the recipe already holds, such as after a like (SRS 3.1.22). */
+    fun updateComment(comment: Comment): Recipe {
+        require(comments.any { it.commentId == comment.commentId }) { "Unknown comment" }
+        return copy(
+            comments = comments.map { if (it.commentId == comment.commentId) comment else it }
+        )
+    }
+
+    /** Removes a deleted comment (SRS 3.1.21). */
+    fun removeComment(comment: Comment): Recipe =
+        copy(comments = comments.filterNot { it.commentId == comment.commentId })
 
     fun totalTime(): Int = prepTime + cookTime
 

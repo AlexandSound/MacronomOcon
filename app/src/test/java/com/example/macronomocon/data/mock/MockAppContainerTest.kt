@@ -57,55 +57,55 @@ class MockAppContainerTest {
     @Test
     fun commentsPersistAcrossReadsAndCanBeDeletedByAuthor() = runTest {
         val container = MockAppContainer(seed)
-        val comment = container.accounts.publishComment(recipe.recipeId, " Tasty ", null)
+        val comment = container.accounts.publishComment(recipe, " Tasty ", null)
         assertEquals("Tasty", comment.text)
         assertEquals(seed.user.displayName, comment.authorName)
-        assertEquals(listOf(comment), container.accounts.loadComments(recipe.recipeId))
+        assertEquals(listOf(comment), container.accounts.loadComments(recipe).comments)
         try {
             container.accounts.likeComment(comment)
             fail("Authors cannot like their own comment")
         } catch (_: IllegalArgumentException) {
-            assertEquals(0, container.accounts.loadComments(recipe.recipeId).single().likeCount())
+            assertEquals(0, container.accounts.loadComments(recipe).comments.single().likeCount())
         }
         container.accounts.deleteComment(comment)
-        assertTrue(container.accounts.loadComments(recipe.recipeId).isEmpty())
+        assertTrue(container.accounts.loadComments(recipe).comments.isEmpty())
     }
 
     @Test
     fun likesOnAnotherAuthorsCommentRemainUnique() = runTest {
-        val comment = Comment("other-comment", recipe.recipeId, "other-author", "Tasty")
-        val container = MockAppContainer(seed.copy(comments = listOf(comment)))
+        val comment = Comment("other-comment", "other-author", "Tasty")
+        val container = MockAppContainer(seed.copy(recipes = listOf(recipe.addComment(comment))))
         container.accounts.likeComment(comment)
         container.accounts.likeComment(comment)
-        assertEquals(1, container.accounts.loadComments(recipe.recipeId).single().likeCount())
+        assertEquals(1, container.accounts.loadComments(recipe).comments.single().likeCount())
     }
 
     @Test
     fun deletingAccountRemovesItsLikesOnOtherAuthorsComments() = runTest {
-        val comment = Comment("other-comment", recipe.recipeId, "other-author", "Tasty")
-        val container = MockAppContainer(seed.copy(comments = listOf(comment)))
+        val comment = Comment("other-comment", "other-author", "Tasty")
+        val container = MockAppContainer(seed.copy(recipes = listOf(recipe.addComment(comment))))
         container.accounts.likeComment(comment)
         container.accounts.deleteUser()
         container.accounts.register("cook@example.com", "password")
-        assertEquals(0, container.accounts.loadComments(recipe.recipeId).single().likeCount())
+        assertEquals(0, container.accounts.loadComments(recipe).comments.single().likeCount())
     }
 
     @Test
     fun anotherAuthorsCommentCannotBeDeleted() = runTest {
-        val comment = Comment("other-comment", recipe.recipeId, "other-author", "Tasty")
-        val container = MockAppContainer(seed.copy(comments = listOf(comment)))
+        val comment = Comment("other-comment", "other-author", "Tasty")
+        val container = MockAppContainer(seed.copy(recipes = listOf(recipe.addComment(comment))))
         try {
             container.accounts.deleteComment(comment)
             fail("Only the author can delete a comment")
         } catch (_: IllegalArgumentException) {
-            assertEquals(listOf(comment), container.accounts.loadComments(recipe.recipeId))
+            assertEquals(listOf(comment), container.accounts.loadComments(recipe).comments)
         }
     }
 
     @Test
     fun preferencesSurviveReadsWithinTheSession() = runTest {
         val container = MockAppContainer(seed)
-        val preferences = seed.user.preferences.copy(notificationsEnabled = false)
+        val preferences = seed.user.setNotificationsEnabled(false).preferences
         container.accounts.savePreferences(preferences)
         assertEquals(preferences, container.accounts.findUser()!!.preferences)
     }
