@@ -19,8 +19,7 @@ data class MockSeed(
     val user: User,
     val ingredients: List<Ingredient>,
     val pantryItems: List<PantryItem>,
-    val recipes: List<Recipe>,
-    val comments: List<Comment> = emptyList()
+    val recipes: List<Recipe>
 ) {
     companion object {
         const val DEMO_BARCODE = "0123456789012"
@@ -91,14 +90,16 @@ fun mockSeed(resources: Resources, today: LocalDate = LocalDate.now()): MockSeed
             stock(spinach, 150.0, 1),
             stock(lemon, 2.0, 7, UNIT_PIECE)
         ),
-        listOf(bowl, salad, skillet),
         listOf(
-            Comment(
-                "demo-comment",
-                bowl.recipeId,
-                MockSeed.DEMO_NEIGHBOR_ID,
-                text(R.string.demo_comment)
-            )
+            bowl.addComment(
+                Comment(
+                    "demo-comment",
+                    MockSeed.DEMO_NEIGHBOR_ID,
+                    text(R.string.demo_comment)
+                )
+            ),
+            salad,
+            skillet
         )
     )
 }

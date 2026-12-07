@@ -78,9 +78,9 @@ class PantryViewModelTest {
             if (mealFailure) throw IOException("Inventory conflict")
             return after
         }
-        override suspend fun loadComments(recipeId: String): List<Comment> = emptyList()
+        override suspend fun loadComments(recipe: Recipe): Recipe = recipe
         override suspend fun publishComment(
-            recipeId: String,
+            recipe: Recipe,
             text: String,
             imageUrl: String?
         ): Comment = error("Comments are not used by the pantry")

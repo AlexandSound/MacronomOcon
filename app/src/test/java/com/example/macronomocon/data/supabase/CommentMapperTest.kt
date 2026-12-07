@@ -31,7 +31,6 @@ class CommentMapperTest {
             )
         )
         assertEquals("comment-1", comment.commentId)
-        assertEquals("716429", comment.recipeId)
         assertEquals("author-1", comment.authorId)
         assertEquals("Brady", comment.authorName)
         assertEquals("Useful recipe", comment.text)

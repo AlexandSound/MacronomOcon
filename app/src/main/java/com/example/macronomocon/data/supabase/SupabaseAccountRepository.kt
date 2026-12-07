@@ -4,6 +4,7 @@ import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.domain.model.AccountException
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.Pantry
 import com.example.macronomocon.domain.model.PantryItem
@@ -129,7 +130,7 @@ class SupabaseAccountRepository(private val connection: SupabaseConnection) : Ac
     }
 
     override suspend fun savePreferences(preferences: UserPreferences): User =
-        saveUser(requireNotNull(findUser()).copy(preferences = preferences))
+        saveUser(requireNotNull(findUser()).updatePreferences(preferences))
 
     // Owner-only pantry_items rows; user_id defaults to auth.uid().
     override suspend fun loadPantryItems(): List<PantryItem> =
@@ -192,26 +193,28 @@ class SupabaseAccountRepository(private val connection: SupabaseConnection) : Ac
     )
 
     // Shared comments: every signed-in user reads them; RLS limits writes to the author.
-    override suspend fun loadComments(recipeId: String): List<Comment> {
-        require(recipeId.isNotBlank())
-        return connection.createQuery(COMMENTS_TABLE).select(
-            mapOf("recipe_id" to recipeId),
-            COMMENT_COLUMNS,
-            orderBy = listOf("created_at", "comment_id")
-        ).map(CommentMapper::comment)
+    override suspend fun loadComments(recipe: Recipe): Recipe {
+        require(recipe.recipeId.isNotBlank())
+        return recipe.replaceComments(
+            connection.createQuery(COMMENTS_TABLE).select(
+                mapOf("recipe_id" to recipe.recipeId),
+                COMMENT_COLUMNS,
+                orderBy = listOf("created_at", "comment_id")
+            ).map(CommentMapper::comment)
+        )
     }
 
     override suspend fun publishComment(
-        recipeId: String,
+        recipe: Recipe,
         text: String,
         imageUrl: String?
     ): Comment {
-        require(recipeId.isNotBlank())
+        require(recipe.recipeId.isNotBlank())
         val image = imageUrl?.trim()?.takeIf { it.isNotEmpty() }
         require(text.isNotBlank() || image != null)
         return connection.createQuery(COMMENTS_TABLE).insert(
             buildJsonObject {
-                put("recipe_id", recipeId)
+                put("recipe_id", recipe.recipeId)
                 put("user_id", signedInUserId())
                 put("text", text.trim())
                 put("image_url", image)

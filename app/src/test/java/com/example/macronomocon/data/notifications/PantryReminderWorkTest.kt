@@ -14,7 +14,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.example.macronomocon.domain.model.User
-import com.example.macronomocon.domain.model.UserPreferences
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -63,7 +62,7 @@ class PantryReminderWorkTest {
         val reminders = WorkManagerPantryReminders(context)
         reminders.synchronize(owner)
         reminders.synchronize(
-            owner.copy(preferences = UserPreferences(notificationsEnabled = false))
+            owner.setNotificationsEnabled(false)
         )
         assertTrue(active().isEmpty())
 

@@ -45,10 +45,19 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
     override val appearance = InMemoryAppearanceSettings()
     private fun initialUser() = seed.user.copy(pantry = Pantry(seed.pantryItems))
     private var user: User? = initialUser()
-    private val catalog = seed.recipes.associateBy { it.recipeId }.toMutableMap()
+    private val catalog = seed.recipes.map { it.replaceComments(emptyList()) }
+        .associateBy { it.recipeId }.toMutableMap()
 
     // Shared by every account in this container, like the server's comments table.
-    private val discussion = seed.comments.associateBy { it.commentId }.toMutableMap()
+    private val discussion = seed.recipes.associate { it.recipeId to it.comments }.toMutableMap()
+
+    private fun recipeOf(comment: Comment): String =
+        discussion.entries.first { (_, comments) ->
+            comments.any { it.commentId == comment.commentId }
+        }.key
+
+    private fun stored(comment: Comment): Comment =
+        discussion.getValue(recipeOf(comment)).single { it.commentId == comment.commentId }
 
     override val accounts = object : AccountRepository {
         override suspend fun register(email: String, password: String) = lock.withLock {
@@ -67,14 +76,14 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
             user.also { this@MockAppContainer.user = it }
         }
         override suspend fun savePreferences(preferences: UserPreferences): User = lock.withLock {
-            requireNotNull(user).copy(preferences = preferences).also { user = it }
+            requireNotNull(user).updatePreferences(preferences).also { user = it }
         }
         override suspend fun deleteUser() = lock.withLock {
             val id = user?.userId
             // Mirrors the server's on delete cascade for both comments and comment_likes.
-            discussion.values.removeAll { it.authorId == id }
-            discussion.replaceAll { _, c ->
-                c.copy(likedByUserIds = c.likedByUserIds - id.orEmpty())
+            discussion.replaceAll { _, comments ->
+                comments.filterNot { it.authorId == id }
+                    .map { it.copy(likedByUserIds = it.likedByUserIds - id.orEmpty()) }
             }
             user = null
         }
@@ -96,34 +105,41 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
             owner.pantry.items
         }
 
-        override suspend fun loadComments(recipeId: String): List<Comment> = lock.withLock {
-            discussion.values.filter { it.recipeId == recipeId }.sortedBy { it.timestamp }
+        override suspend fun loadComments(recipe: Recipe): Recipe = lock.withLock {
+            recipe.replaceComments(
+                discussion[recipe.recipeId].orEmpty().sortedBy { it.timestamp }
+            )
         }
         override suspend fun publishComment(
-            recipeId: String,
+            recipe: Recipe,
             text: String,
             imageUrl: String?
         ): Comment = lock.withLock {
-            require(catalog.containsKey(recipeId))
+            require(catalog.containsKey(recipe.recipeId))
             val author = requireNotNull(user)
             Comment(
                 UUID.randomUUID().toString(),
-                recipeId,
                 author.userId,
                 text.trim(),
                 imageUrl?.trim()?.takeIf { it.isNotEmpty() },
                 authorName = author.displayName
-            ).also { discussion[it.commentId] = it }
+            ).also {
+                discussion[recipe.recipeId] = discussion[recipe.recipeId].orEmpty() + it
+            }
         }
         override suspend fun deleteComment(comment: Comment) = lock.withLock {
-            val stored = requireNotNull(discussion[comment.commentId])
-            require(stored.isAuthor(requireNotNull(user)))
-            discussion.remove(comment.commentId)
-            Unit
+            require(stored(comment).isAuthor(requireNotNull(user)))
+            val recipeId = recipeOf(comment)
+            discussion[recipeId] =
+                discussion.getValue(recipeId).filterNot { it.commentId == comment.commentId }
         }
         override suspend fun likeComment(comment: Comment): Comment = lock.withLock {
-            requireNotNull(discussion[comment.commentId]).like(requireNotNull(user))
-                .also { discussion[it.commentId] = it }
+            val recipeId = recipeOf(comment)
+            stored(comment).like(requireNotNull(user)).also { liked ->
+                discussion[recipeId] = discussion.getValue(recipeId).map {
+                    if (it.commentId == liked.commentId) liked else it
+                }
+            }
         }
     }
     override val ingredients = IngredientRepository(MockIngredientApiFactory(seed.ingredients))
@@ -198,7 +214,7 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
                 require(catalog[recipeId]?.isCustom() == true)
                 catalog.remove(recipeId)
                 // Mirrors the server trigger that removes the recipe's comments and bookmarks.
-                discussion.values.removeAll { it.recipeId == recipeId }
+                discussion.remove(recipeId)
                 user = user?.let {
                     it.copy(
                         favoriteRecipeIds = it.favoriteRecipeIds - recipeId,

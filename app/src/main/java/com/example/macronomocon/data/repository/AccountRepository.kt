@@ -2,6 +2,7 @@ package com.example.macronomocon.data.repository
 
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
@@ -44,10 +45,17 @@ interface AccountRepository {
      * and timestamps, and enforces that only authors delete and that likes are unique and never
      * the author's own.
      */
-    suspend fun loadComments(recipeId: String): List<Comment>
-    suspend fun publishComment(recipeId: String, text: String, imageUrl: String?): Comment
+    /** Returns [recipe] holding every user's comments on it, oldest first. */
+    suspend fun loadComments(recipe: Recipe): Recipe
+    /** Publishes the signed-in user's comment on [recipe] (SRS 3.1.20). */
+    suspend fun publishComment(recipe: Recipe, text: String, imageUrl: String?): Comment
+
+    /** Deletes the signed-in user's own comment (SRS 3.1.21). */
     suspend fun deleteComment(comment: Comment)
 
-    /** Records the signed-in user's like and returns the comment with its current likes. */
+    /**
+     * Records the signed-in user's like and returns the comment with its current likes
+     * (SRS 3.1.22).
+     */
     suspend fun likeComment(comment: Comment): Comment
 }

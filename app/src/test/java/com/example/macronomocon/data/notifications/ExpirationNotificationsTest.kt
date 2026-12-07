@@ -9,7 +9,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.User
-import com.example.macronomocon.domain.model.UserPreferences
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,7 +109,7 @@ class ExpirationNotificationsTest {
         assertFalse(notifications.isActive("owner"))
 
         notifications.setAccount(
-            owner.copy(preferences = UserPreferences(notificationsEnabled = false))
+            owner.setNotificationsEnabled(false)
         )
         assertFalse(notifications.isActive("owner"))
     }

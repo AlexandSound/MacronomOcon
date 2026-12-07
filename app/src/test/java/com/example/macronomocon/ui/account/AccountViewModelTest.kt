@@ -5,6 +5,9 @@ import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.domain.model.AccountException
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
+import com.example.macronomocon.domain.model.Difficulty
+import com.example.macronomocon.domain.model.MealType
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
@@ -31,6 +34,13 @@ import org.junit.Test
 class AccountViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeAccounts()
+
+    private fun recipe(id: String = "recipe") = Recipe(
+        id, "Recipe", listOf("Cook"), 0, 0, Difficulty.EASY, MealType.LUNCH, "Any", emptyList()
+    )
+
+    private fun AccountViewModel.comments(): List<Comment> =
+        uiState.value.data.commentRecipe?.comments.orEmpty()
 
     @Before
     fun setup() = Dispatchers.setMain(dispatcher)
@@ -226,63 +236,66 @@ class AccountViewModelTest {
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
         val pantry = requireNotNull(vm.user).pantry
-        vm.loadComments("recipe").join()
+        vm.loadComments(recipe()).join()
         vm.publishComment("Helpful recipe").join()
         vm.updatePreferences(UserPreferences()).join()
         vm.loadAccount().join()
         assertTrue(pantry === requireNotNull(vm.user).pantry)
-        val own = vm.commentsForRecipe("recipe").single()
+        val own = vm.comments().single()
         assertEquals("Helpful recipe", own.text)
-        assertEquals(own, repository.discussion.single())
+        assertEquals(own, repository.all().single())
         vm.deleteComment(own).join()
-        assertTrue(requireNotNull(vm.user).comments.isEmpty())
-        assertTrue(repository.discussion.isEmpty())
+        assertTrue(vm.comments().isEmpty())
+        assertTrue(repository.all().isEmpty())
     }
 
     @Test
     fun loadedCommentsAreSharedAndOnlyOtherAuthorsCanBeLiked() = runTest(dispatcher) {
-        val neighbor = Comment("neighbor", "recipe", "neighbor-id", "Add lemon", authorName = "Sam")
-        repository.discussion += neighbor
+        val neighbor = Comment("neighbor", "neighbor-id", "Add lemon", authorName = "Sam")
+        repository.on("recipe") += neighbor
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
-        vm.loadComments("recipe").join()
-        assertEquals(listOf(neighbor), vm.commentsForRecipe("recipe"))
+        vm.loadComments(recipe()).join()
+        assertEquals(listOf(neighbor), vm.comments())
         vm.likeComment(neighbor).join()
-        assertEquals(setOf("id"), requireNotNull(vm.user).comments.single().likedByUserIds)
+        assertEquals(setOf("id"), vm.comments().single().likedByUserIds)
         vm.publishComment("Mine").join()
-        val own = vm.commentsForRecipe("recipe").single { it.authorId == "id" }
+        val own = vm.comments().single { it.authorId == "id" }
         vm.likeComment(own).join()
         assertEquals(UiMessage.ERROR_LIKE_THIS_COMMENT, vm.uiState.value.errorMessage)
-        assertEquals(0, repository.discussion.single { it.commentId == own.commentId }.likeCount())
+        assertEquals(0, repository.all().single { it.commentId == own.commentId }.likeCount())
         vm.deleteComment(neighbor).join()
         assertEquals(UiMessage.ERROR_DELETE_THIS_COMMENT, vm.uiState.value.errorMessage)
-        assertTrue(neighbor.commentId in repository.discussion.map { it.commentId })
+        assertTrue(neighbor.commentId in repository.all().map { it.commentId })
     }
 
     @Test
     fun refreshingDiscussionPreservesOtherRecipesAndRemovesStaleComments() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
-        val kept = Comment("kept", "other", "neighbor", "Keep")
-        val stale = Comment("stale", "recipe", "neighbor", "Old")
-        repository.discussion += listOf(kept, stale)
-        vm.loadComments("other").join()
-        vm.loadComments("recipe").join()
-        repository.discussion.remove(stale)
-        vm.loadComments("recipe").join()
-        assertEquals(listOf(kept), vm.commentsForRecipe("other"))
-        assertTrue(vm.commentsForRecipe("recipe").isEmpty())
+        val kept = Comment("kept", "neighbor", "Keep")
+        val stale = Comment("stale", "neighbor", "Old")
+        repository.on("other") += kept
+        repository.on("recipe") += stale
+        vm.loadComments(recipe()).join()
+        assertEquals(listOf(stale), vm.comments())
+        repository.on("recipe").remove(stale)
+        vm.loadComments(recipe()).join()
+        assertTrue(vm.comments().isEmpty())
+        vm.loadComments(recipe("other")).join()
+        assertEquals("other", vm.uiState.value.data.commentRecipe?.recipeId)
+        assertEquals(listOf(kept), vm.comments())
     }
 
     @Test
     fun publishingImageOnlyCommentUsesServerIdentity() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
-        vm.loadComments("recipe").join()
+        vm.loadComments(recipe()).join()
         vm.publishComment("", "https://example.com/photo.jpg").join()
-        val published = vm.commentsForRecipe("recipe").single()
+        val published = vm.comments().single()
         assertEquals("id", published.authorId)
-        assertEquals(repository.discussion.single(), published)
+        assertEquals(repository.all().single(), published)
     }
 
     @Test
@@ -290,11 +303,11 @@ class AccountViewModelTest {
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
         val comment =
-            Comment("other", "recipe", "neighbor", "Tip", likedByUserIds = setOf("reader"))
-        repository.discussion += comment
-        vm.loadComments("recipe").join()
+            Comment("other", "neighbor", "Tip", likedByUserIds = setOf("reader"))
+        repository.on("recipe") += comment
+        vm.loadComments(recipe()).join()
         vm.likeComment(comment).join()
-        assertEquals(setOf("id", "reader"), vm.commentsForRecipe("recipe").single().likedByUserIds)
+        assertEquals(setOf("id", "reader"), vm.comments().single().likedByUserIds)
     }
 
     @Test
@@ -302,7 +315,7 @@ class AccountViewModelTest {
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
         repository.fail = true
-        vm.loadComments("recipe").join()
+        vm.loadComments(recipe()).join()
         assertEquals(UiMessage.ERROR_LOAD_COMMENTS, vm.uiState.value.errorMessage)
     }
 
@@ -311,11 +324,11 @@ class AccountViewModelTest {
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
         val pantry = requireNotNull(vm.user).pantry
-        vm.loadComments("recipe").join()
+        vm.loadComments(recipe()).join()
         vm.publishComment("Private session comment").join()
         repository.current = User("other-id", "other@example.com", "Other")
         vm.loadAccount().join()
-        assertTrue(requireNotNull(vm.user).comments.isEmpty())
+        assertTrue(vm.comments().isEmpty())
         assertTrue(pantry !== requireNotNull(vm.user).pantry)
     }
 
@@ -323,12 +336,12 @@ class AccountViewModelTest {
     fun deletionAndSignOutClearLoadedCommentsAndSession() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
         vm.logIn("student@example.com", "password123").join()
-        vm.loadComments("recipe").join()
+        vm.loadComments(recipe()).join()
         vm.publishComment("Before deletion").join()
         vm.deleteAccount().join()
         assertEquals(AccountState(), vm.uiState.value.data)
         vm.logIn("student@example.com", "password123").join()
-        vm.loadComments("recipe").join()
+        vm.loadComments(recipe()).join()
         vm.logOut().join()
         assertEquals(AccountState(), vm.uiState.value.data)
     }
@@ -367,7 +380,7 @@ class AccountViewModelTest {
         override suspend fun verifyOtp(code: String) = requireNotNull(current)
         override suspend fun saveUser(user: User) = user.also { current = it }
         override suspend fun savePreferences(preferences: UserPreferences) =
-            saveUser(requireNotNull(current).copy(preferences = preferences))
+            saveUser(requireNotNull(current).updatePreferences(preferences))
         override suspend fun updateEmail(email: String): String {
             check(!fail)
             this.email = email
@@ -385,26 +398,29 @@ class AccountViewModelTest {
         override suspend fun deletePantryItem(item: PantryItem) = Unit
 
         /** Stands in for the shared server table: visible to every account. */
-        val discussion = mutableListOf<Comment>()
-        override suspend fun loadComments(recipeId: String): List<Comment> {
+        private val discussion = mutableMapOf<String, MutableList<Comment>>()
+        fun on(recipeId: String) = discussion.getOrPut(recipeId) { mutableListOf() }
+        fun all(): List<Comment> = discussion.values.flatten()
+        override suspend fun loadComments(recipe: Recipe): Recipe {
             check(!fail) { "Sensitive transport error" }
-            return discussion.filter { it.recipeId == recipeId }
+            return recipe.replaceComments(on(recipe.recipeId).toList())
         }
         override suspend fun publishComment(
-            recipeId: String,
+            recipe: Recipe,
             text: String,
             imageUrl: String?
         ): Comment {
             val author = requireNotNull(current)
-            return Comment(UUID.randomUUID().toString(), recipeId, author.userId, text, imageUrl)
-                .also { discussion += it }
+            return Comment(UUID.randomUUID().toString(), author.userId, text, imageUrl)
+                .also { on(recipe.recipeId) += it }
         }
         override suspend fun deleteComment(comment: Comment) {
-            check(discussion.removeAll { it.commentId == comment.commentId })
+            check(discussion.values.any { list -> list.removeAll { it.commentId == comment.commentId } })
         }
         override suspend fun likeComment(comment: Comment): Comment {
-            val index = discussion.indexOfFirst { it.commentId == comment.commentId }
-            return discussion[index].like(requireNotNull(current)).also { discussion[index] = it }
+            val list = discussion.values.first { list -> list.any { it.commentId == comment.commentId } }
+            val index = list.indexOfFirst { it.commentId == comment.commentId }
+            return list[index].like(requireNotNull(current)).also { list[index] = it }
         }
     }
 }

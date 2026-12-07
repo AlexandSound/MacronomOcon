@@ -7,7 +7,7 @@ class CommentTest {
     @Test(expected = IllegalArgumentException::class)
     fun authorCannotLikeOwnComment() {
         val author = User("author", "author@example.com", "Author")
-        Comment("comment", "recipe", author.userId, "Helpful recipe").like(author)
+        Comment("comment", author.userId, "Helpful recipe").like(author)
     }
 
     @Test
@@ -15,7 +15,7 @@ class CommentTest {
         val author = User("author", "author@example.com", "Author")
         val reader = User("reader", "reader@example.com", "Reader")
         val comment =
-            Comment("comment", "recipe", author.userId, "Helpful recipe")
+            Comment("comment", author.userId, "Helpful recipe")
         val liked = comment.like(reader).like(reader)
         assertEquals(1, liked.likeCount())
         assertEquals(0, comment.likeCount())
