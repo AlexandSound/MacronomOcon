@@ -18,5 +18,8 @@ interface RecipeUserDataSource {
     suspend fun customRecipes(): List<Recipe>
     suspend fun findCustom(recipeId: String): Recipe
     suspend fun updateCustom(recipe: Recipe): Recipe
+
+    /** Deletes the signed-in user's recipe; the backend also removes its comments. */
+    suspend fun deleteCustom(recipeId: String)
     suspend fun createShareLink(recipeId: String): String
 }

@@ -84,6 +84,7 @@ internal class RecipeFilterFixture {
         override suspend fun findCustom(recipeId: String) =
             recipes.single { it.recipeId == recipeId }
         override suspend fun updateCustom(recipe: Recipe) = recipe
+        override suspend fun deleteCustom(recipeId: String) = Unit
         override suspend fun createShareLink(recipeId: String) = "https://example.com/$recipeId"
     }
     val repository = RecipeRepository(api, storage)

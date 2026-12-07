@@ -119,6 +119,20 @@ class RecipeViewModel(private val repository: RecipeRepository) :
         }
     }
 
+    /** Removes the owned recipe only after the backend confirms the delete. */
+    fun deleteCustomRecipe(recipe: Recipe) = action(UiMessage.ERROR_DELETE_THIS_RECIPE) {
+        repository.deleteCustom(recipe)
+        allRecipes = allRecipes.filterNot { it.recipeId == recipe.recipeId }
+        updateData {
+            it.copy(
+                recipes = it.recipes.filterNot { r -> r.recipeId == recipe.recipeId },
+                selectedRecipe = it.selectedRecipe?.takeUnless { r ->
+                    r.recipeId == recipe.recipeId
+                }
+            )
+        }
+    }
+
     fun shareRecipe(recipe: Recipe) = action(UiMessage.ERROR_SHARE_THIS_RECIPE) {
         val link = repository.createShareLink(recipe)
         updateData { it.copy(shareLink = link) }

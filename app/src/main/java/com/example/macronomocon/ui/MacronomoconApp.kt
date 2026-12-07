@@ -71,6 +71,7 @@ import com.example.macronomocon.ui.pantry.PantryViewModel
 import com.example.macronomocon.ui.recipe.RecipeViewModel
 import com.example.macronomocon.ui.screens.AddIngredientDialog
 import com.example.macronomocon.ui.screens.AuthScreen
+import com.example.macronomocon.ui.screens.CustomRecipeEditorDialog
 import com.example.macronomocon.ui.screens.KitchenScreen
 import com.example.macronomocon.ui.screens.PantryScreen
 import com.example.macronomocon.ui.screens.ProfileScreen
@@ -161,6 +162,8 @@ private fun SignedInApp(
         }
     }
     var showAdd by rememberSaveable { mutableStateOf(false) }
+    // Custom recipe being edited: a recipe ID, NEW_CUSTOM_RECIPE, or null when closed.
+    var editingRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
     val savedTabs = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -193,6 +196,8 @@ private fun SignedInApp(
         kitchenRecipes.recommendFromPantry(user)
         if (filter == RecipeFilter.SAVED) {
             recipes.loadSaved(account.uiState.value.data.user?.favoriteRecipeIds.orEmpty())
+        } else if (filter == RecipeFilter.MINE) {
+            recipes.loadCustom()
         } else if (filter != RecipeFilter.BLOCKED) {
             if (recipeQuery.isBlank()) {
                 recipes.recommendFromPantry(user)
@@ -207,6 +212,17 @@ private fun SignedInApp(
     }
     fun openRecipe(recipe: Recipe) {
         detailKey = recipe.recipeId
+    }
+    fun deleteRecipe(recipe: Recipe) {
+        scope.launch {
+            recipes.deleteCustomRecipe(recipe).join()
+            // Keep the detail and error visible if the delete failed.
+            if (recipes.uiState.value.errorMessage == null) {
+                if (detailKey == recipe.recipeId) detailKey = null
+                account.loadAccount().join()
+                recommendations()
+            }
+        }
     }
 
     LaunchedEffect(container, accountState.data.user?.preferences) {
@@ -298,7 +314,17 @@ private fun SignedInApp(
                                     }, onLike = { account.likeComment(it) },
                                     onDelete = {
                                         account.deleteComment(it)
-                                    }, onDismissError = account::clearError
+                                    }, onDismissError = account::clearError,
+                                    onEditRecipe = if (recipe.isCustom()) {
+                                        { editingRecipeId = recipe.recipeId }
+                                    } else {
+                                        null
+                                    },
+                                    onDeleteRecipe = if (recipe.isCustom()) {
+                                        { deleteRecipe(recipe) }
+                                    } else {
+                                        null
+                                    }
                                 )
                             }
                         }
@@ -340,6 +366,8 @@ private fun SignedInApp(
                                             recipes.loadSaved(
                                                 accountState.data.user?.favoriteRecipeIds.orEmpty()
                                             )
+                                        } else if (it == RecipeFilter.MINE) {
+                                            recipes.loadCustom()
                                         } else {
                                             recommendations()
                                         }
@@ -368,7 +396,8 @@ private fun SignedInApp(
                                             }
                                         }
                                     },
-                                    onApplyFilters = recipes::applyFilters
+                                    onApplyFilters = recipes::applyFilters,
+                                    onCreateRecipe = { editingRecipeId = NEW_CUSTOM_RECIPE }
                                 )
                                 Destination.PROFILE -> ProfileScreen(
                                     accountState,
@@ -426,6 +455,36 @@ private fun SignedInApp(
             }
         }
     }
+    editingRecipeId?.let { target ->
+        val original = recipeState.data.selectedRecipe?.takeIf { it.recipeId == target }
+        // An existing recipe opens once its detail has loaded (also after recreation).
+        if (target == NEW_CUSTOM_RECIPE || original != null) {
+            CustomRecipeEditorDialog(
+                original,
+                recipeState,
+                pantryState.data.items.map { it.ingredient },
+                onSave = { draft ->
+                    val save = if (original == null) {
+                        recipes.saveCustomRecipe(draft)
+                    } else {
+                        recipes.updateCustomRecipe(draft)
+                    }
+                    save.join()
+                    val saved = recipes.uiState.value.data.selectedRecipe
+                    if (recipes.uiState.value.errorMessage == null && saved != null) {
+                        detailKey = saved.recipeId
+                        if (filter == RecipeFilter.MINE) recipes.loadCustom()
+                        true
+                    } else {
+                        false
+                    }
+                },
+                onDismissError = recipes::clearError,
+                onDismiss = { editingRecipeId = null },
+                sessionKey = accountState.data.user?.userId
+            )
+        }
+    }
     if (showAdd) {
         AddIngredientDialog(
             pantryState,
@@ -451,6 +510,8 @@ private fun SignedInApp(
         )
     }
 }
+
+private const val NEW_CUSTOM_RECIPE = ""
 
 /** What the shell's content area shows; [AnimatedContent] animates between these states. */
 private data class Screen(val destination: Destination, val recipeId: String? = null) {

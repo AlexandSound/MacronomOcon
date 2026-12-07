@@ -16,6 +16,9 @@ Tables:
 - `custom_recipes`: recipes authored by the user. `20261112020000_custom_recipe_details.sql`
   adds prep/cook time, difficulty, meal type, cuisine and tools;
   `20261203010000_dessert_drink_meal_types.sql` allows the Dessert and Drink meal types.
+  `20261207020100_custom_recipe_editor.sql` adds optional `servings` and `image_url`
+  (https only) and an `after delete` trigger that removes the recipe's comments (and their
+  likes), bookmarks and share records.
   Postgres generates the UUID
   `recipe_id`; the app treats UUID IDs as custom and numeric IDs as Spoonacular recipes.
 
@@ -72,9 +75,14 @@ the comments migration manually, mark `20261112010000` applied before a later CL
   this implementation does not subscribe to realtime updates.
 
 Recipe IDs reference the external recipe catalog, as bookmarks already do, rather
-than a local copy of provider recipes. Custom recipe deletion is not implemented;
-its future backend flow must also remove that recipe's comments to honor composition
-in the class diagram.
+than a local copy of provider recipes, so comments cannot use a foreign key with
+`on delete cascade`. Deleting a custom recipe is limited to its owner by the
+`own_custom_recipes` RLS policy; the `delete_custom_recipe_references` security-definer
+trigger then removes all comments on it (including other users' comments) to honor
+composition in the class diagram. The app requires the delete to return the row, so a
+delete filtered by RLS is reported as an error. Comment photos in Storage are not removed.
+Run `supabase/tests/custom_recipe_delete.sql` on a disposable migrated database to check
+owner-only deletion, the cascade and the new field checks.
 
 Validation:
 

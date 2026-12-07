@@ -194,6 +194,18 @@ class MockAppContainer @VisibleForTesting internal constructor(private val seed:
                 catalog[recipe.recipeId] = recipe
                 recipe
             }
+            override suspend fun deleteCustom(recipeId: String) = lock.withLock {
+                require(catalog[recipeId]?.isCustom() == true)
+                catalog.remove(recipeId)
+                // Mirrors the server trigger that removes the recipe's comments and bookmarks.
+                discussion.values.removeAll { it.recipeId == recipeId }
+                user = user?.let {
+                    it.copy(
+                        favoriteRecipeIds = it.favoriteRecipeIds - recipeId,
+                        blockedRecipeIds = it.blockedRecipeIds - recipeId
+                    )
+                }
+            }
             override suspend fun createShareLink(recipeId: String): String =
                 SHARE_BASE_URL + recipeId
         }

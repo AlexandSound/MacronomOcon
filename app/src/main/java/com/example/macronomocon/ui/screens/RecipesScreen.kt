@@ -36,9 +36,10 @@ import com.example.macronomocon.ui.components.EmptyState
 import com.example.macronomocon.ui.components.RecipeCard
 import com.example.macronomocon.ui.components.ScreenHeading
 import com.example.macronomocon.ui.components.StateFeedback
+import com.example.macronomocon.ui.components.WarmButton
 import com.example.macronomocon.ui.recipe.RecipeState
 
-enum class RecipeFilter { ALL, SAVED, BLOCKED }
+enum class RecipeFilter { ALL, SAVED, MINE, BLOCKED }
 
 @Composable
 fun RecipesScreen(
@@ -52,7 +53,8 @@ fun RecipesScreen(
     onDismiss: () -> Unit,
     onApplyFilters: (Set<MealType>, Set<Difficulty>, Int?) -> Unit = { _, _, _ -> },
     onUnblock: (String) -> Unit = {},
-    onReloadBlocked: () -> Unit = {}
+    onReloadBlocked: () -> Unit = {},
+    onCreateRecipe: () -> Unit = {}
 ) {
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -61,6 +63,7 @@ fun RecipesScreen(
             RecipeFilter.ALL -> true
             RecipeFilter.BLOCKED -> false
             RecipeFilter.SAVED -> recipe.recipeId in favorites
+            RecipeFilter.MINE -> recipe.isCustom()
         }
     }
     LazyColumn(
@@ -73,7 +76,8 @@ fun RecipesScreen(
                 stringResource(R.string.recipes_subtitle)
             )
         }
-        if (filter != RecipeFilter.BLOCKED) {
+        // Search looks up provider recipes, so it is hidden for the user's own collection.
+        if (filter != RecipeFilter.BLOCKED && filter != RecipeFilter.MINE) {
             item {
                 OutlinedTextField(query, {
                     query = it
@@ -106,6 +110,7 @@ fun RecipesScreen(
                                 when (option) {
                                     RecipeFilter.ALL -> stringResource(R.string.for_you)
                                     RecipeFilter.SAVED -> stringResource(R.string.saved_recipes)
+                                    RecipeFilter.MINE -> stringResource(R.string.my_recipes_tab)
                                     RecipeFilter.BLOCKED -> stringResource(
                                         R.string.blocked_recipes_tab
                                     )
@@ -156,6 +161,16 @@ fun RecipesScreen(
                 }
             }
         } else {
+            if (filter == RecipeFilter.MINE) {
+                item {
+                    WarmButton(
+                        stringResource(R.string.new_recipe),
+                        onCreateRecipe,
+                        Modifier.fillMaxWidth(),
+                        !state.isLoading
+                    )
+                }
+            }
             // Filters only narrow recipe results; they do not apply to the Blocked list.
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,6 +190,13 @@ fun RecipesScreen(
                 state.errorMessage == null
             ) {
                 item {
+                    if (filter == RecipeFilter.MINE && !state.data.filters.isActive) {
+                        EmptyState(
+                            stringResource(R.string.no_custom_recipes),
+                            stringResource(R.string.no_custom_recipes_body)
+                        )
+                        return@item
+                    }
                     EmptyState(
                         stringResource(
                             if (state.data.filters.isActive) {

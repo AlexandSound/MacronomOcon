@@ -59,8 +59,12 @@ fun RecipeDetailScreen(
     onPublish: suspend (String) -> Boolean,
     onLike: (Comment) -> Unit,
     onDelete: (Comment) -> Unit,
-    onDismissError: () -> Unit
+    onDismissError: () -> Unit,
+    // Set only for the signed-in user's own custom recipes (SRS 3.1.25).
+    onEditRecipe: (() -> Unit)? = null,
+    onDeleteRecipe: (() -> Unit)? = null
 ) {
+    var confirmDelete by rememberSaveable(recipe.recipeId) { mutableStateOf(false) }
     var confirmMeal by rememberSaveable(recipe.recipeId) { mutableStateOf(false) }
     var draft by rememberSaveable(recipe.recipeId) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -99,6 +103,9 @@ fun RecipeDetailScreen(
                     stringResource(R.string.recipe_time, recipe.totalTime()),
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                recipe.servings?.let {
+                    Text(stringResource(R.string.recipe_servings, it))
+                }
                 Row(Modifier.fillMaxWidth()) {
                     TextButton(
                         onClick = onFavorite,
@@ -131,6 +138,11 @@ fun RecipeDetailScreen(
                 TextButton(onClick = onShare, enabled = !busy) {
                     Text(stringResource(R.string.share_recipe))
                 }
+                OwnerRecipeActions(
+                    busy,
+                    onEditRecipe,
+                    onDeleteRecipe?.let { { confirmDelete = true } }
+                )
             }
         }
         item {
@@ -207,6 +219,12 @@ fun RecipeDetailScreen(
                     }
                 )
             }
+        }
+    }
+    if (confirmDelete && onDeleteRecipe != null) {
+        DeleteRecipeDialog(recipe.name, busy, onDismiss = { confirmDelete = false }) {
+            confirmDelete = false
+            onDeleteRecipe()
         }
     }
     if (confirmMeal) {
@@ -312,4 +330,49 @@ private fun CommentComposer(
             enabled && text.isNotBlank()
         )
     }
+}
+
+@Composable
+private fun OwnerRecipeActions(busy: Boolean, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?) {
+    if (onEdit == null && onDelete == null) return
+    Row(Modifier.fillMaxWidth()) {
+        onEdit?.let {
+            TextButton(onClick = it, enabled = !busy, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.edit_recipe))
+            }
+        }
+        onDelete?.let {
+            TextButton(onClick = it, enabled = !busy, modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.delete_recipe),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteRecipeDialog(
+    name: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_recipe_confirmation_title)) },
+        text = { Text(stringResource(R.string.delete_recipe_confirmation_body, name)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = !busy) {
+                Text(
+                    stringResource(R.string.delete_recipe_confirm),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
 }
