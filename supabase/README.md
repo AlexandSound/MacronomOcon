@@ -24,7 +24,8 @@ Storage (`20261112030000_comment_images_bucket.sql`):
 - `comment-images` bucket for comment photos: public read, 5 MB limit, JPEG/PNG/WebP.
   Signed-in users can only upload to and delete from their own `<user_id>/` folder. The app
   downscales photos to 1600 px and re-encodes them as JPEG (no EXIF/location) before upload.
-  Deleting a comment does not delete its photo yet.
+  Deleting a comment also deletes its photo (best effort, using the owner delete policy); a
+  failed cleanup is logged and leaves an orphaned object rather than failing the delete.
 
 These initial tables use Supabase Auth user IDs and enforce owner-only reads and writes for
 authenticated clients. Anonymous access is revoked. Email/password and MFA belong

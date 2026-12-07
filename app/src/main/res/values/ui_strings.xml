@@ -79,6 +79,13 @@
     <string name="like_count">Like · %1$d</string>
     <string name="liked_count">Liked · %1$d</string>
     <string name="delete_comment">Delete tip</string>
+    <!-- feature: comment-photos -->
+    <string name="add_comment_photo">Add photo</string>
+    <string name="change_comment_photo">Change photo</string>
+    <string name="remove_comment_photo">Remove photo</string>
+    <string name="comment_photo_preview">Photo to post with your tip</string>
+    <string name="comment_photo">Photo shared with this tip</string>
+    <!-- end feature: comment-photos -->
     <string name="profile_title">Make yourself\nat home.</string>
     <string name="profile_subtitle">Your kitchen, your preferences.</string>
     <string name="account_title">Account</string>

@@ -298,7 +298,15 @@ private fun SignedInApp(
                                     }, onLike = { account.likeComment(it) },
                                     onDelete = {
                                         account.deleteComment(it)
-                                    }, onDismissError = account::clearError
+                                    }, onDismissError = account::clearError,
+                                    onPublishPhoto = if (account.canAttachPhotos) {
+                                        { text, photoUri ->
+                                            account.publishComment(text, photoUri = photoUri).join()
+                                            account.uiState.value.errorMessage == null
+                                        }
+                                    } else {
+                                        null
+                                    }
                                 )
                             }
                         }
