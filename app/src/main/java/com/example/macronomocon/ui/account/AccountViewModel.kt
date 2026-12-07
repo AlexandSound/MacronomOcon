@@ -221,7 +221,6 @@ class AccountViewModel(
         // Validates authorship before the request; the server enforces it again.
         require(comment.isAuthor(requireNotNull(data.user)))
         repository.deleteComment(comment)
-        comment.imageUrl?.takeIf { it.isNotBlank() }?.let { removePhoto(it) }
         updateData { state ->
             val user = requireNotNull(state.user)
             state.copy(
@@ -232,20 +231,24 @@ class AccountViewModel(
                 )
             )
         }
+        comment.imageUrl?.takeIf { it.isNotBlank() }?.let { removePhoto(it) }
     }
 
     /**
      * Removes a deleted comment's stored photo. The comment is already gone, so a failure here
-     * (logged by the store) must not surface as a failed delete.
+     * (logged by the store) must not surface as a failed delete. It runs outside the action lock
+     * so a slow storage request does not keep the composer disabled or delay later actions.
      */
-    private suspend fun removePhoto(imageUrl: String) {
+    private fun removePhoto(imageUrl: String) {
         val store = images ?: return
-        try {
-            store.remove(imageUrl)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (ignored: Exception) {
-            // The store logs its own failures; an orphaned photo is harmless.
+        viewModelScope.launch {
+            try {
+                store.remove(imageUrl)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ignored: Exception) {
+                // The store logs its own failures; an orphaned photo is harmless.
+            }
         }
     }
 

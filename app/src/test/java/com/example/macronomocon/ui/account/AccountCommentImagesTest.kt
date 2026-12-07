@@ -9,9 +9,11 @@ import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.ui.common.UiMessage
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -145,6 +147,7 @@ class AccountCommentImagesTest {
         vm.publishComment("Toast the spices", photoUri = "content://media/picker/1").join()
         val comment = requireNotNull(vm.user).comments.single()
         vm.deleteComment(comment).join()
+        advanceUntilIdle()
         assertEquals(
             listOf("comment:c0", "photo:https://cdn.example.com/comment-images/me/1.jpg"),
             order
@@ -158,6 +161,7 @@ class AccountCommentImagesTest {
         val vm = loaded()
         vm.publishComment("Add salt").join()
         vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        advanceUntilIdle()
         assertEquals(listOf("c0"), deleted)
         assertTrue(removed.isEmpty())
     }
@@ -168,6 +172,7 @@ class AccountCommentImagesTest {
         val vm = loaded()
         vm.publishComment("", photoUri = "content://media/picker/1").join()
         vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        advanceUntilIdle()
         assertEquals(listOf("c0"), deleted)
         assertTrue(requireNotNull(vm.user).comments.isEmpty())
         assertNull(vm.uiState.value.errorMessage)
@@ -179,6 +184,7 @@ class AccountCommentImagesTest {
         val vm = loaded()
         vm.publishComment("", photoUri = "content://media/picker/1").join()
         vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        advanceUntilIdle()
         assertTrue(removed.isEmpty())
         assertEquals(1, requireNotNull(vm.user).comments.size)
         assertEquals(UiMessage.ERROR_DELETE_THIS_COMMENT, vm.uiState.value.errorMessage)
@@ -189,8 +195,29 @@ class AccountCommentImagesTest {
         val vm = loaded(store = null)
         vm.publishComment("", imageUrl = "https://example.com/photo.jpg").join()
         vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        advanceUntilIdle()
         assertEquals(listOf("c0"), deleted)
         assertTrue(removed.isEmpty())
         assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun slowPhotoCleanupDoesNotHoldUpTheDeleteOrLaterActions() = runTest(dispatcher) {
+        val storage = CompletableDeferred<Unit>()
+        remove = {
+            storage.await()
+            removed += it
+        }
+        val vm = loaded()
+        vm.publishComment("", photoUri = "content://media/picker/1").join()
+        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(requireNotNull(vm.user).comments.isEmpty())
+        vm.publishComment("Next tip").join()
+        assertEquals(1, requireNotNull(vm.user).comments.size)
+        assertTrue(removed.isEmpty())
+        storage.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("https://cdn.example.com/comment-images/me/1.jpg"), removed)
     }
 }
