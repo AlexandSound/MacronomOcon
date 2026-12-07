@@ -101,3 +101,23 @@ Deno.test("rejects malformed or unsupported cooking methods", () => {
     );
   }
 });
+
+Deno.test("upc routes only 8-14 digit codes (SRS 3.1.6 barcode lookup)", () => {
+  const ok = route({ action: "upc", upc: "012345678905" });
+  assert(ok?.[0] === "/food/products/upc/012345678905");
+  assert(Object.keys(ok[1]).length === 0);
+  assert(route({ action: "upc", upc: "12345678" })?.[0] === "/food/products/upc/12345678");
+  for (
+    const upc of [
+      "1234567",
+      "123456789012345",
+      "12345678a",
+      "1234/../x",
+      " 012345678905",
+      "",
+      undefined,
+    ]
+  ) {
+    assert(route({ action: "upc", upc } as Body) === null, `accepted ${upc}`);
+  }
+});

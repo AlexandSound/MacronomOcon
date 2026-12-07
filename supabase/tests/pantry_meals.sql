@@ -36,6 +36,24 @@ select pg_temp.expect_meal_error($q$select public.commit_pantry_meal(before_item
 select pg_temp.expect_meal_error($q$select public.commit_pantry_meal(before_items,
   jsonb_set(after_items,'{0,pantry_item_id}','"30000000-0000-0000-0000-000000000003"'))
   from meal_snapshots$q$);
+-- Deduction-only: no new IDs, metadata edits, zero quantities, or malformed snapshots.
+select pg_temp.expect_meal_error(format($q$select public.commit_pantry_meal(before_items,
+  jsonb_set(after_items,%L,%L)) from meal_snapshots$q$, path, value))
+from (values
+  ('{0,pantry_item_id}', '"30000000-0000-0000-0000-000000000009"'),
+  ('{0,unit}', '"kg"'),
+  ('{0,ingredient_id}', '"oats"'),
+  ('{0,expiration_date}', '"2027-01-01"'),
+  ('{0,quantity}', '0')
+) as changes(path, value);
+select pg_temp.expect_meal_error($q$select public.commit_pantry_meal(
+  jsonb_set(before_items,'{1}',before_items->0), after_items) from meal_snapshots$q$);
+-- A lot added or removed elsewhere changes the row count, so the snapshot is stale.
+select pg_temp.expect_meal_error($q$select public.commit_pantry_meal(
+  jsonb_build_array(before_items->0), after_items) from meal_snapshots$q$);
+do $$ begin
+  if (select sum(quantity) from public.pantry_items) <> 150 then raise exception 'Rejected meal changed stock'; end if;
+end $$;
 
 -- A stale snapshot must not consume any other row.
 update public.pantry_items set quantity=101 where pantry_item_id='30000000-0000-0000-0000-000000000001';
@@ -71,6 +89,14 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002'
 select pg_temp.expect_meal_error($q$select public.commit_pantry_meal(before_items,after_items) from meal_snapshots$q$);
 do $$ begin
   if (select sum(quantity) from public.pantry_items) <> 200 then raise exception 'Other owner changed'; end if;
+end $$;
+-- A meal that uses every remaining lot leaves the owner's pantry empty.
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select public.commit_pantry_meal((select jsonb_agg(jsonb_build_object(
+  'pantry_item_id',pantry_item_id,'ingredient_id',ingredient_id,'quantity',quantity,
+  'unit',unit,'expiration_date',expiration_date)) from public.pantry_items), '[]');
+do $$ begin
+  if exists (select 1 from public.pantry_items) then raise exception 'Whole-pantry meal left stock'; end if;
 end $$;
 reset role;
 set local role anon;
