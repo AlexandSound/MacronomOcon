@@ -9,6 +9,7 @@ import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.Pantry
 import com.example.macronomocon.domain.model.PantryItem
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 
@@ -74,9 +75,9 @@ class PantryFixture {
             commits += before to after
             return commit(before, after)
         }
-        override suspend fun loadComments(recipeId: String): List<Comment> = emptyList()
+        override suspend fun loadComments(recipe: Recipe): Recipe = recipe
         override suspend fun publishComment(
-            recipeId: String,
+            recipe: Recipe,
             text: String,
             imageUrl: String?
         ): Comment = error("Comments are not used by the pantry")

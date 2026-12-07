@@ -5,6 +5,7 @@ import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.PantryItem
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import java.io.IOException
@@ -129,9 +130,12 @@ class ExpirationReminderSyncTest {
         override suspend fun loadPantryItems(): List<PantryItem> = emptyList()
         override suspend fun savePantryItem(item: PantryItem) = Unit
         override suspend fun deletePantryItem(item: PantryItem) = Unit
-        override suspend fun loadComments(recipeId: String): List<Comment> = emptyList()
-        override suspend fun publishComment(recipeId: String, text: String, imageUrl: String?) =
-            error("Not used")
+        override suspend fun loadComments(recipe: Recipe): Recipe = recipe
+        override suspend fun publishComment(
+            recipe: Recipe,
+            text: String,
+            imageUrl: String?
+        ): Comment = error("Not used")
         override suspend fun deleteComment(comment: Comment) = Unit
         override suspend fun likeComment(comment: Comment) = comment
     }
