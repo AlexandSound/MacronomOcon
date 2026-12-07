@@ -99,8 +99,12 @@ class EditRecipeTest {
     @Test
     fun providerRecipeIsRejectedBeforeStorage() = runTest(dispatcher) {
         val vm = openOwned()
-        vm.updateCustomRecipe(edited.copy(recipeId = "716429")).join()
+        val provider = edited.copy(recipeId = "716429")
+        // Storage would accept this row, so only the client-side ownership guard can stop it.
+        fixture.stored[provider.recipeId] = provider.copy(name = "Provider toast")
+        vm.updateCustomRecipe(provider).join()
         assertEquals(UiMessage.ERROR_SAVE_THIS_RECIPE, vm.uiState.value.errorMessage)
         assertTrue(fixture.updated.isEmpty())
+        assertEquals("Provider toast", fixture.stored[provider.recipeId]?.name)
     }
 }

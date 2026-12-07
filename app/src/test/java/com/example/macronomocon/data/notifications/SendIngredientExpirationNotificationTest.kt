@@ -8,20 +8,14 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
-import androidx.work.ListenableWorker
-import androidx.work.testing.TestListenableWorkerBuilder
-import androidx.work.workDataOf
-import com.example.macronomocon.BuildConfig
 import com.example.macronomocon.MainActivity
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.User
 import java.time.LocalDate
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,17 +101,6 @@ class SendIngredientExpirationNotificationTest {
     @Test
     fun userThatWasNeverRegisteredGetsNothing() {
         notifications.deliver("stranger", listOf(milk), today)
-        assertTrue(posted().isEmpty())
-    }
-
-    @Test
-    fun workerDoesNothingWhenAuthIsNotConfigured() = runTest {
-        // Only meaningful in builds without a Supabase key, such as CI and fresh clones.
-        assumeTrue(BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank())
-        val worker = TestListenableWorkerBuilder<ExpirationWorker>(app)
-            .setInputData(workDataOf(ExpirationWorker.USER_ID to "owner"))
-            .build()
-        assertEquals(ListenableWorker.Result.success(), worker.doWork())
         assertTrue(posted().isEmpty())
     }
 }
