@@ -1,10 +1,14 @@
 package com.example.macronomocon.domain.model
 
-/** Only supported Spoonacular filters are sent; all selected diets must match (comma/AND). */
+/**
+ * Only supported Spoonacular filters are sent; all selected diets must match (comma/AND).
+ * [cookingMethods] is not a filter: results are ranked by it (see [CookingMethods]).
+ */
 data class RecipePreferences(
     val diet: String = "",
     val intolerances: String = "",
-    val cuisine: String = ""
+    val cuisine: String = "",
+    val cookingMethods: String = ""
 ) {
     companion object {
         val diets = setOf(
@@ -28,6 +32,11 @@ data class RecipePreferences(
             "pescatarian" to "pescetarian"
         )
 
+        /**
+         * Restrictions and cuisines must be supported, so a restriction is never silently
+         * dropped. Unrecognized cooking methods are skipped: they only rank results, and profiles
+         * saved before methods were applied may hold free text. [validate] rejects them on edit.
+         */
         fun from(preferences: UserPreferences): RecipePreferences {
             val restrictions = preferences.dietaryRestrictions.map {
                 val value = it.trim().lowercase().replace("-free", " free")
@@ -40,8 +49,16 @@ data class RecipePreferences(
             return RecipePreferences(
                 diet = restrictions.filter { it in diets }.joinToString(","),
                 intolerances = restrictions.filter { it in intolerances }.joinToString(","),
-                cuisine = cuisines.joinToString(",")
+                cuisine = cuisines.joinToString(","),
+                cookingMethods = CookingMethods.normalize(preferences.cookingMethods)
+                    .joinToString(",")
             )
+        }
+
+        /** Like [from], but also rejects cooking methods that are not supported. */
+        fun validate(preferences: UserPreferences): RecipePreferences {
+            require(CookingMethods.unsupported(preferences.cookingMethods).isEmpty())
+            return from(preferences)
         }
     }
 }

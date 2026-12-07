@@ -32,6 +32,11 @@
     <string name="delete_confirmation_body">Are you sure you want to delete the selected item(s) from your pantry? This action cannot be undone.</string>
     <string name="confirm_delete">Delete</string>
     <string name="clear_selection">Deselect all</string>
+    <!-- feature: recommend-selected -->
+    <string name="find_recipes_with_selected">Find recipes</string>
+    <string name="find_recipes_with_selected_description">Find recipes with selected ingredients</string>
+    <string name="recipes_using_selected">Recipes using: %1$s</string>
+    <string name="show_all_recommendations">Show all recommendations</string>
     <string name="empty_pantry">A fresh start</string>
     <string name="empty_pantry_body">Add an ingredient to discover what you can cook.</string>
     <string name="empty_expiring">Everything is looking fresh.</string>
@@ -79,6 +84,13 @@
     <string name="like_count">Like · %1$d</string>
     <string name="liked_count">Liked · %1$d</string>
     <string name="delete_comment">Delete tip</string>
+    <!-- feature: comment-photos -->
+    <string name="add_comment_photo">Add photo</string>
+    <string name="change_comment_photo">Change photo</string>
+    <string name="remove_comment_photo">Remove photo</string>
+    <string name="comment_photo_preview">Photo to post with your tip</string>
+    <string name="comment_photo">Photo shared with this tip</string>
+    <!-- end feature: comment-photos -->
     <string name="profile_title">Make yourself\nat home.</string>
     <string name="profile_subtitle">Your kitchen, your preferences.</string>
     <string name="account_title">Account</string>
@@ -127,8 +139,8 @@
     <string name="profile_cuisines">Preferred cuisines (comma-separated)</string>
     <string name="profile_cuisines_help">Choose from African, Asian, American, British, Cajun, Caribbean, Chinese, Eastern European, European, French, German, Greek, Indian, Irish, Italian, Japanese, Jewish, Korean, Latin American, Mediterranean, Mexican, Middle Eastern, Nordic, Southern, Spanish, Thai and Vietnamese. Leave blank for any cuisine.</string>
     <string name="profile_cooking_methods">Cooking methods (comma-separated)</string>
-    <string name="profile_methods_help">For example: baking, grilling, steaming. These are saved to your profile; recommendation filtering currently uses diets, intolerances and cuisines.</string>
-    <string name="profile_invalid_input">Enter a display name (up to 100 characters), supported diets and cuisines, and no more than 500 characters per preference field.</string>
+    <string name="profile_methods_help">Choose from air frying, baking, boiling, braising, broiling, frying, grilling, microwaving, poaching, pressure cooking, roasting, sauteing, slow cooking, smoking, steaming and stir frying. Recipes that use them are shown first; others are still included.</string>
+    <string name="profile_invalid_input">Enter a display name (up to 100 characters), supported diets, cuisines and cooking methods, and no more than 500 characters per preference field.</string>
     <string name="save_profile">Save profile</string>
     <string name="save_changes">Save changes</string>
     <string name="change_email">Change email</string>
@@ -208,4 +220,7 @@
     <string name="recipe_step_error">Use up to 2000 characters.</string>
     <string name="error_delete_this_recipe">Unable to delete this recipe</string>
     <!-- end feature: custom-recipe-ui -->
+    <!-- feature: spoonacular-attribution -->
+    <string name="spoonacular_attribution">Powered by Spoonacular</string>
+    <string name="spoonacular_attribution_description">Powered by Spoonacular. Opens spoonacular.com in your browser.</string>
 </resources>

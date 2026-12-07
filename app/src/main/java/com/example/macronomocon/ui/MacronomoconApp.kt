@@ -153,6 +153,8 @@ private fun SignedInApp(
     var destination by rememberSaveable { mutableStateOf(Destination.KITCHEN) }
     var filter by rememberSaveable { mutableStateOf(RecipeFilter.ALL) }
     var recipeQuery by rememberSaveable { mutableStateOf("") }
+    // Pantry item IDs chosen with "Find recipes" (SRS 3.1.19); empty means whole-pantry results.
+    var ingredientFocusIds by rememberSaveable { mutableStateOf(listOf<String>()) }
     // Keep the selected recipe ID across recreation.
     var detailKey by rememberSaveable { mutableStateOf<String?>(initialRecipeId) }
     LaunchedEffect(initialRecipeId) {
@@ -199,7 +201,9 @@ private fun SignedInApp(
         } else if (filter == RecipeFilter.MINE) {
             recipes.loadCustom()
         } else if (filter != RecipeFilter.BLOCKED) {
-            if (recipeQuery.isBlank()) {
+            if (recipeQuery.isBlank() && ingredientFocusIds.isNotEmpty()) {
+                recipes.recommendFromSelected(user, ingredientFocusIds.toSet())
+            } else if (recipeQuery.isBlank()) {
                 recipes.recommendFromPantry(user)
             } else {
                 recipes.search(recipeQuery, preferences)
@@ -315,6 +319,14 @@ private fun SignedInApp(
                                     onDelete = {
                                         account.deleteComment(it)
                                     }, onDismissError = account::clearError,
+                                    onPublishPhoto = if (account.canAttachPhotos) {
+                                        { text, photoUri ->
+                                            account.publishComment(text, photoUri = photoUri).join()
+                                            account.uiState.value.errorMessage == null
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     onEditRecipe = if (recipe.isCustom()) {
                                         { editingRecipeId = recipe.recipeId }
                                     } else {
@@ -346,9 +358,16 @@ private fun SignedInApp(
                                 }, { ids ->
                                     scope.launch {
                                         pantry.removeSelected(ids).join()
+                                        ingredientFocusIds = ingredientFocusIds - ids
                                         recommendations()
                                     }
-                                }, pantry::clearError)
+                                }, pantry::clearError, onFindRecipes = { ids ->
+                                    ingredientFocusIds = ids.toList()
+                                    recipeQuery = ""
+                                    filter = RecipeFilter.ALL
+                                    navigate(Destination.RECIPES)
+                                    recommendations()
+                                })
                                 Destination.RECIPES -> RecipesScreen(
                                     if (filter ==
                                         RecipeFilter.BLOCKED
@@ -362,6 +381,7 @@ private fun SignedInApp(
                                     filter,
                                     {
                                         filter = it
+                                        ingredientFocusIds = emptyList()
                                         if (it == RecipeFilter.SAVED) {
                                             recipes.loadSaved(
                                                 accountState.data.user?.favoriteRecipeIds.orEmpty()
@@ -374,6 +394,7 @@ private fun SignedInApp(
                                     },
                                     {
                                         recipeQuery = it
+                                        ingredientFocusIds = emptyList()
                                         recommendations()
                                     },
                                     ::openRecipe,
@@ -397,7 +418,11 @@ private fun SignedInApp(
                                         }
                                     },
                                     onApplyFilters = recipes::applyFilters,
-                                    onCreateRecipe = { editingRecipeId = NEW_CUSTOM_RECIPE }
+                                    onCreateRecipe = { editingRecipeId = NEW_CUSTOM_RECIPE },
+                                    onClearIngredientFocus = {
+                                        ingredientFocusIds = emptyList()
+                                        recommendations()
+                                    }
                                 )
                                 Destination.PROFILE -> ProfileScreen(
                                     accountState,
@@ -410,6 +435,7 @@ private fun SignedInApp(
                                     },
                                     {
                                         filter = RecipeFilter.SAVED
+                                        ingredientFocusIds = emptyList()
                                         navigate(Destination.RECIPES)
                                         recipes.loadSaved(
                                             accountState.data.user?.favoriteRecipeIds.orEmpty()

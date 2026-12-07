@@ -55,6 +55,36 @@ const CUISINES = new Set([
   "vietnamese",
 ]);
 
+// Must match CookingMethods.supported in the Android app.
+const COOKING_METHODS = new Set([
+  "air frying",
+  "baking",
+  "boiling",
+  "braising",
+  "broiling",
+  "frying",
+  "grilling",
+  "microwaving",
+  "poaching",
+  "pressure cooking",
+  "roasting",
+  "sauteing",
+  "slow cooking",
+  "smoking",
+  "steaming",
+  "stir frying",
+]);
+
+/** Splits a comma-separated filter, or null if it is malformed or has unsupported values. */
+function allowedList(value: unknown, allowed: Set<string>): string[] | null {
+  if (typeof value !== "string" || value.length > 500) return null;
+  const values = value.split(",").map((part) => part.trim().toLowerCase());
+  if (values.length > 30 || !values.every((part) => allowed.has(part))) {
+    return null;
+  }
+  return [...new Set(values)].sort();
+}
+
 function preferenceParams(body: Body): Record<string, string> | null {
   const params: Record<string, string> = {};
   for (
@@ -66,17 +96,24 @@ function preferenceParams(body: Body): Record<string, string> | null {
   ) {
     const value = body[name];
     if (value === undefined || value === "") continue;
-    if (typeof value !== "string" || value.length > 500) return null;
-    const values = value.split(",").map((part) => part.trim().toLowerCase());
-    if (values.length > 30 || !values.every((part) => allowed.has(part))) {
-      return null;
-    }
-    params[name] = [...new Set(values)].sort().join(",");
+    const values = allowedList(value, allowed);
+    if (!values) return null;
+    params[name] = values.join(",");
+  }
+  // Spoonacular's `equipment` filter would exclude every recipe without that exact tool, so
+  // cooking methods are never sent upstream. They widen the candidate pool instead, and the app
+  // ranks the results by the methods their equipment and steps mention (soft preference).
+  const methods = body.cookingMethods;
+  if (methods !== undefined && methods !== "") {
+    if (!allowedList(methods, COOKING_METHODS)) return null;
+    params.number = String(MAX_RANKED_RESULTS);
   }
   return params;
 }
 
 const MAX_RESULTS = 10;
+/** Candidates returned when the app will rank them by cooking method. */
+const MAX_RANKED_RESULTS = 20;
 const MAX_INGREDIENTS = 20;
 const MAX_BULK_IDS = 20;
 const MAX_TEXT = 100;
@@ -99,6 +136,7 @@ export type Body = {
   diet?: string;
   intolerances?: string;
   cuisine?: string;
+  cookingMethods?: string;
 };
 
 const text = (value: unknown) =>

@@ -71,7 +71,7 @@ internal fun EditProfileDialog(
         restrictions.length <= ProfileLimits.PREFERENCE_TEXT &&
         cuisines.length <= ProfileLimits.PREFERENCE_TEXT &&
         methods.length <= ProfileLimits.PREFERENCE_TEXT &&
-        runCatching { RecipePreferences.from(preferences) }.isSuccess
+        runCatching { RecipePreferences.validate(preferences) }.isSuccess
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.edit_profile)) },

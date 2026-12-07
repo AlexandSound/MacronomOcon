@@ -9,9 +9,11 @@ import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.ui.common.UiMessage
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -25,6 +27,9 @@ class AccountCommentImagesTest {
     private val dispatcher = StandardTestDispatcher()
     private val published = mutableListOf<Comment>()
     private val uploaded = mutableListOf<String>()
+    private val deleted = mutableListOf<String>()
+    private val removed = mutableListOf<String>()
+    private var deleteComment: suspend (Comment) -> Unit = { deleted += it.commentId }
     private val base = MockAppContainer(
         MockSeed(User("me", "me@example.com", "Me"), emptyList(), emptyList(), emptyList())
     ).accounts
@@ -35,13 +40,17 @@ class AccountCommentImagesTest {
             imageUrl: String?
         ): Comment = Comment("c${published.size}", recipeId, "me", text, imageUrl)
             .also { published += it }
+
+        override suspend fun deleteComment(comment: Comment) = deleteComment.invoke(comment)
     }
     private var upload: suspend (String) -> String = {
         uploaded += it
         "https://cdn.example.com/comment-images/me/1.jpg"
     }
+    private var remove: suspend (String) -> Unit = { removed += it }
     private val images = object : CommentImageStore {
         override suspend fun upload(localUri: String): String = upload.invoke(localUri)
+        override suspend fun remove(imageUrl: String) = remove.invoke(imageUrl)
     }
 
     @Before
@@ -127,5 +136,88 @@ class AccountCommentImagesTest {
         vm.publishComment("Add salt", photoUri = "content://media/picker/1").join()
         assertTrue(published.isEmpty())
         assertEquals(UiMessage.ERROR_PUBLISH_THIS_COMMENT, vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun deletingAPhotoCommentRemovesItsStoredPhotoAfterTheComment() = runTest(dispatcher) {
+        val order = mutableListOf<String>()
+        deleteComment = { order += "comment:${it.commentId}" }
+        remove = { order += "photo:$it" }
+        val vm = loaded()
+        vm.publishComment("Toast the spices", photoUri = "content://media/picker/1").join()
+        val comment = requireNotNull(vm.user).comments.single()
+        vm.deleteComment(comment).join()
+        advanceUntilIdle()
+        assertEquals(
+            listOf("comment:c0", "photo:https://cdn.example.com/comment-images/me/1.jpg"),
+            order
+        )
+        assertTrue(requireNotNull(vm.user).comments.isEmpty())
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun deletingATextCommentDoesNotTouchTheStore() = runTest(dispatcher) {
+        val vm = loaded()
+        vm.publishComment("Add salt").join()
+        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        advanceUntilIdle()
+        assertEquals(listOf("c0"), deleted)
+        assertTrue(removed.isEmpty())
+    }
+
+    @Test
+    fun photoCleanupFailureDoesNotBlockTheDelete() = runTest(dispatcher) {
+        remove = { throw IOException("offline") }
+        val vm = loaded()
+        vm.publishComment("", photoUri = "content://media/picker/1").join()
+        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        advanceUntilIdle()
+        assertEquals(listOf("c0"), deleted)
+        assertTrue(requireNotNull(vm.user).comments.isEmpty())
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun failedCommentDeleteKeepsThePhoto() = runTest(dispatcher) {
+        deleteComment = { throw IOException("offline") }
+        val vm = loaded()
+        vm.publishComment("", photoUri = "content://media/picker/1").join()
+        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        advanceUntilIdle()
+        assertTrue(removed.isEmpty())
+        assertEquals(1, requireNotNull(vm.user).comments.size)
+        assertEquals(UiMessage.ERROR_DELETE_THIS_COMMENT, vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun deletingWithoutAStoreStillDeletesPhotoComments() = runTest(dispatcher) {
+        val vm = loaded(store = null)
+        vm.publishComment("", imageUrl = "https://example.com/photo.jpg").join()
+        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        advanceUntilIdle()
+        assertEquals(listOf("c0"), deleted)
+        assertTrue(removed.isEmpty())
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun slowPhotoCleanupDoesNotHoldUpTheDeleteOrLaterActions() = runTest(dispatcher) {
+        val storage = CompletableDeferred<Unit>()
+        remove = {
+            storage.await()
+            removed += it
+        }
+        val vm = loaded()
+        vm.publishComment("", photoUri = "content://media/picker/1").join()
+        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(requireNotNull(vm.user).comments.isEmpty())
+        vm.publishComment("Next tip").join()
+        assertEquals(1, requireNotNull(vm.user).comments.size)
+        assertTrue(removed.isEmpty())
+        storage.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("https://cdn.example.com/comment-images/me/1.jpg"), removed)
     }
 }

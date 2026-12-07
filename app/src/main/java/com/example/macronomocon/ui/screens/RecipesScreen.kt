@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,8 +36,10 @@ import com.example.macronomocon.ui.common.ViewState
 import com.example.macronomocon.ui.components.EmptyState
 import com.example.macronomocon.ui.components.RecipeCard
 import com.example.macronomocon.ui.components.ScreenHeading
+import com.example.macronomocon.ui.components.SpoonacularAttribution
 import com.example.macronomocon.ui.components.StateFeedback
 import com.example.macronomocon.ui.components.WarmButton
+import com.example.macronomocon.ui.components.needsSpoonacularAttribution
 import com.example.macronomocon.ui.recipe.RecipeState
 
 enum class RecipeFilter { ALL, SAVED, MINE, BLOCKED }
@@ -54,10 +57,20 @@ fun RecipesScreen(
     onApplyFilters: (Set<MealType>, Set<Difficulty>, Int?) -> Unit = { _, _, _ -> },
     onUnblock: (String) -> Unit = {},
     onReloadBlocked: () -> Unit = {},
-    onCreateRecipe: () -> Unit = {}
+    onCreateRecipe: () -> Unit = {},
+    onClearIngredientFocus: () -> Unit = {}
 ) {
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Results from selected pantry items (SRS 3.1.19) replace any earlier search, so drop its text.
+    var shownFocus by rememberSaveable { mutableStateOf(state.data.ingredientFocus) }
+    LaunchedEffect(state.data.ingredientFocus) {
+        val focus = state.data.ingredientFocus
+        if (focus != shownFocus) {
+            shownFocus = focus
+            if (focus.isNotEmpty()) query = ""
+        }
+    }
     val visible = state.data.recipes.filter { recipe ->
         when (filter) {
             RecipeFilter.ALL -> true
@@ -118,6 +131,26 @@ fun RecipesScreen(
                             )
                         }
                     )
+                }
+            }
+        }
+        if (filter == RecipeFilter.ALL && state.data.ingredientFocus.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.recipes_using_selected,
+                            state.data.ingredientFocus.joinToString(", ")
+                        ),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    TextButton(onClick = onClearIngredientFocus, enabled = !state.isLoading) {
+                        Text(stringResource(R.string.show_all_recommendations))
+                    }
                 }
             }
         }
@@ -218,6 +251,9 @@ fun RecipesScreen(
             items(visible, key = {
                 it.recipeId
             }) { recipe -> RecipeCard(recipe, pantry) { onOpen(recipe) } }
+            if (needsSpoonacularAttribution(visible)) {
+                item { SpoonacularAttribution() }
+            }
         }
     }
     if (showFilters && filter != RecipeFilter.BLOCKED) {

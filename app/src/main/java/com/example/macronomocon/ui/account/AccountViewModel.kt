@@ -13,6 +13,7 @@ import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import com.example.macronomocon.ui.common.StateViewModel
 import com.example.macronomocon.ui.common.UiMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -121,7 +122,7 @@ class AccountViewModel(
 
     fun updateAccount(user: User) = action(UiMessage.ERROR_UPDATE_YOUR_ACCOUNT) {
         require(user.displayName.isNotBlank())
-        RecipePreferences.from(user.preferences)
+        RecipePreferences.validate(user.preferences)
         val saved = mergeSession(repository.saveUser(user))
         reminders.synchronize(saved)
         updateData { it.copy(user = saved) }
@@ -229,6 +230,25 @@ class AccountViewModel(
                     }
                 )
             )
+        }
+        comment.imageUrl?.takeIf { it.isNotBlank() }?.let { removePhoto(it) }
+    }
+
+    /**
+     * Removes a deleted comment's stored photo. The comment is already gone, so a failure here
+     * (logged by the store) must not surface as a failed delete. It runs outside the action lock
+     * so a slow storage request does not keep the composer disabled or delay later actions.
+     */
+    private fun removePhoto(imageUrl: String) {
+        val store = images ?: return
+        viewModelScope.launch {
+            try {
+                store.remove(imageUrl)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ignored: Exception) {
+                // The store logs its own failures; an orphaned photo is harmless.
+            }
         }
     }
 

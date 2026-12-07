@@ -27,7 +27,8 @@ Storage (`20261112030000_comment_images_bucket.sql`):
 - `comment-images` bucket for comment photos: public read, 5 MB limit, JPEG/PNG/WebP.
   Signed-in users can only upload to and delete from their own `<user_id>/` folder. The app
   downscales photos to 1600 px and re-encodes them as JPEG (no EXIF/location) before upload.
-  Deleting a comment does not delete its photo yet.
+  Deleting a comment also deletes its photo (best effort, using the owner delete policy); a
+  failed cleanup is logged and leaves an orphaned object rather than failing the delete.
 
 These initial tables use Supabase Auth user IDs and enforce owner-only reads and writes for
 authenticated clients. Anonymous access is revoked. Email/password and MFA belong
@@ -135,7 +136,9 @@ Remaining integration:
   atomic RPC described below; deploy its migration before testing the updated meal flow.
 - Barcode lookup uses Spoonacular's UPC endpoint and then ingredient search; Open Food Facts
   can replace or supplement it.
-- Spoonacular's free plan requires attribution; add it before publishing the app.
+- Spoonacular's free plan requires attribution. The app shows a "Powered by Spoonacular" link
+  (https://spoonacular.com/food-api) on the Kitchen and Recipes lists and on Spoonacular recipe
+  details; custom and demo recipes do not show it.
 - Test two separate accounts to confirm read/write isolation and account deletion.
 
 Only store user-authored pantry/custom recipe/comment data and permitted references here. This schema does not grant
@@ -223,8 +226,16 @@ pantry and loaded comments. There is no local pantry/comment store to clear.
 
 Edit profile saves display name, diets/intolerances, cuisines and cooking methods.
 The current expiry reminder setting and recipe bookmarks are preserved. Preference
-fields use comma-separated values and show supported diets/cuisines. Cooking methods
-are saved for later use; they do not filter recommendations in this implementation.
+fields use comma-separated values and show supported diets/cuisines/cooking methods.
+Cooking methods are a soft preference: they never exclude recipes. Spoonacular's
+`equipment` filter would drop every recipe lacking that exact tool, so the methods are
+not forwarded upstream. When `cookingMethods` is sent, the Edge Function validates it
+against the same allowlist as the app and asks complexSearch for 20 candidates instead
+of 10; `RecipeRepository` then ranks search, ingredient and pantry results by how many
+preferred methods each recipe's equipment, steps or title mention (`CookingMethods`,
+e.g. grilling = grill/barbecue/BBQ, baking = bake/oven). Pantry recommendations apply
+this after makeable recipes and favorites. Unrecognized methods saved before this
+change are ignored by searches and rejected when the profile is edited.
 Diets are combined with comma/AND, intolerances exclude every selected allergen, and
 cuisines are comma-separated alternatives. The client passes these filters to both
 search and pantry recommendations; the Edge Function validates and forwards only the

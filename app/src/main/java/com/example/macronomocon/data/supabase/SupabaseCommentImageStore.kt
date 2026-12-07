@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import com.example.macronomocon.data.repository.CommentImageStore
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
@@ -13,6 +14,7 @@ import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import java.io.ByteArrayOutputStream
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -32,6 +34,8 @@ class SupabaseCommentImageStore(
 
         /** Matches the bucket's file_size_limit. */
         const val MAX_BYTES = 5 * 1024 * 1024
+
+        private const val LOG_TAG = "CommentImages"
     }
 
     override suspend fun upload(localUri: String): String {
@@ -42,6 +46,24 @@ class SupabaseCommentImageStore(
         val bucket = client.storage.from(BUCKET)
         bucket.upload(path, bytes) { contentType = ContentType.Image.JPEG }
         return bucket.publicUrl(path)
+    }
+
+    /** Best effort: failures are logged and swallowed so deleting a comment never fails on them. */
+    override suspend fun remove(imageUrl: String) {
+        try {
+            val userId = client.auth.currentUserOrNull()?.id ?: return
+            val bucket = client.storage.from(BUCKET)
+            val path = CommentImagePaths.ownedPath(imageUrl, bucket.publicUrl(""), userId)
+            if (path == null) {
+                Log.i(LOG_TAG, "Not removing a photo outside the user's comment-images folder")
+                return
+            }
+            bucket.delete(path)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "Could not remove comment photo", e)
+        }
     }
 
     private suspend fun jpeg(uri: Uri): ByteArray = withContext(Dispatchers.IO) {
