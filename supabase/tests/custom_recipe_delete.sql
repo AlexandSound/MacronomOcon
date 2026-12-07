@@ -76,6 +76,31 @@ begin
 end;
 $$;
 
+-- Account deletion cascades to custom_recipes, so the trigger runs alongside the
+-- comments.user_id cascade. Both must succeed together and leave nothing behind.
+insert into public.custom_recipes(recipe_id, user_id, title, instructions)
+values (
+  '40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001',
+  'Owner stew', '{Simmer}'
+);
+insert into public.comments(recipe_id, user_id, text) values
+  ('40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'Own note'),
+  ('40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000002', 'Reader note');
+delete from auth.users where id = '30000000-0000-0000-0000-000000000001';
+do $$
+begin
+  if exists (select 1 from public.custom_recipes
+             where recipe_id = '40000000-0000-0000-0000-000000000002')
+     or exists (select 1 from public.comments
+                where recipe_id = '40000000-0000-0000-0000-000000000002') then
+    raise exception 'Account deletion must remove the recipe and every comment on it';
+  end if;
+  if (select count(*) from public.comments where recipe_id = '716429') <> 1 then
+    raise exception 'Account deletion must keep other users'' unrelated comments';
+  end if;
+end;
+$$;
+
 -- Clients cannot call the trigger function directly.
 do $$
 begin
