@@ -5,6 +5,7 @@ import com.example.macronomocon.domain.model.BlockedRecipe
 import com.example.macronomocon.domain.model.CookingMethods
 import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.Pantry
+import com.example.macronomocon.domain.model.PantryItem
 import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
@@ -64,6 +65,28 @@ class RecipeRepository(
                     .thenByDescending { it.recipeId in user.favoriteRecipeIds }
                     .thenByDescending { CookingMethods.score(it, methods) }
                     .thenByDescending { it.matchCount(available) }
+            )
+    }
+
+    /**
+     * Recipes that use the pantry items the user selected (SRS 3.1.19). Only the selected
+     * ingredients are sent to the provider, but ranking matches [recommendFromPantry]: recipes the
+     * whole pantry can make come first, favorites lead within each group, then recipes using more
+     * of the selected ingredients. Blocked recipes are never returned.
+     */
+    suspend fun recommendFromSelected(
+        user: User,
+        selected: List<PantryItem>,
+        today: LocalDate = LocalDate.now()
+    ): List<Recipe> {
+        val stock = Pantry(user.pantry.items)
+        val chosen = selected.filter { it.quantity > 0 }
+        return findByIngredients(chosen.map { it.ingredient }, user.preferences)
+            .filter { it.hasRequiredInfo() }
+            .sortedWith(
+                compareByDescending<Recipe> { stock.hasIngredients(it, today) }
+                    .thenByDescending { it.recipeId in user.favoriteRecipeIds }
+                    .thenByDescending { it.matchCount(chosen) }
             )
     }
 

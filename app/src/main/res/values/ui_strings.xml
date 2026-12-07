@@ -32,6 +32,11 @@
     <string name="delete_confirmation_body">Are you sure you want to delete the selected item(s) from your pantry? This action cannot be undone.</string>
     <string name="confirm_delete">Delete</string>
     <string name="clear_selection">Deselect all</string>
+    <!-- feature: recommend-selected -->
+    <string name="find_recipes_with_selected">Find recipes</string>
+    <string name="find_recipes_with_selected_description">Find recipes with selected ingredients</string>
+    <string name="recipes_using_selected">Recipes using: %1$s</string>
+    <string name="show_all_recommendations">Show all recommendations</string>
     <string name="empty_pantry">A fresh start</string>
     <string name="empty_pantry_body">Add an ingredient to discover what you can cook.</string>
     <string name="empty_expiring">Everything is looking fresh.</string>
