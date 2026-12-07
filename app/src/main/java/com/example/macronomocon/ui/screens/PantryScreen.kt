@@ -40,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.macronomocon.R
 import com.example.macronomocon.domain.model.PantryItem
@@ -59,7 +61,8 @@ fun PantryScreen(
     state: ViewState<PantryState>,
     onAdd: () -> Unit,
     onRemove: (Set<String>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onFindRecipes: (Set<String>) -> Unit = {}
 ) {
     var soonOnly by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -220,12 +223,28 @@ fun PantryScreen(
                             selectedIds.size,
                             selectedIds.size
                         ),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f)
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val findRecipesDescription =
+                            stringResource(R.string.find_recipes_with_selected_description)
+                        TextButton(
+                            onClick = {
+                                val chosen = selectedIds
+                                selectedIds = emptySet()
+                                onFindRecipes(chosen)
+                            },
+                            enabled = !state.isLoading,
+                            modifier = Modifier.semantics {
+                                contentDescription = findRecipesDescription
+                            }
+                        ) {
+                            Text(stringResource(R.string.find_recipes_with_selected))
+                        }
                         Button(
                             onClick = { showDeleteConfirm = true },
                             colors = ButtonDefaults.buttonColors(

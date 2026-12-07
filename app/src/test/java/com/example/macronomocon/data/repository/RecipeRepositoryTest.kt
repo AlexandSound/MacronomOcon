@@ -176,6 +176,54 @@ class RecipeRepositoryTest {
     }
 
     @Test
+    fun selectedRecommendationsRequestOnlySelectionAndRankLikePantry() = runTest {
+        val today = LocalDate.of(2026, 11, 29)
+        val beans = Ingredient("beans", "Beans")
+        val riceItem = PantryItem(rice, 150.0, "g", today)
+        val beansItem = PantryItem(beans, 1.0, "piece", today)
+        val emptyItem = PantryItem(Ingredient("salt", "Salt"), 0.0, "g", today)
+        val user = User(
+            "u",
+            "",
+            "",
+            favoriteRecipeIds = setOf("favorite"),
+            pantry = Pantry(listOf(riceItem, beansItem, emptyItem))
+        )
+        val needsMore = allowed.copy(
+            recipeId = "needs-more",
+            requirements = listOf(RecipeIngredient(rice, 500.0, "g"))
+        )
+        val favorite = needsMore.copy(recipeId = "favorite")
+        val mixed = allowed.copy(
+            recipeId = "mixed",
+            requirements = listOf(
+                RecipeIngredient(rice, 100.0, "g"),
+                RecipeIngredient(beans, 1.0, "piece")
+            )
+        )
+        results = listOf(
+            needsMore,
+            favorite,
+            allowed,
+            mixed,
+            blocked,
+            allowed.copy(recipeId = "no-steps", instructions = emptyList())
+        )
+        val ranked = repository.recommendFromSelected(user, listOf(riceItem, emptyItem), today)
+        // Empty stock is not sent; beans stay unselected even though they are on hand.
+        assertEquals(listOf(rice), received)
+        assertEquals(user.preferences, receivedPreferences)
+        // Makeable first (whole pantry), favorites next, blocked and incomplete recipes dropped.
+        assertEquals(
+            listOf("allowed", "mixed", "favorite", "needs-more"),
+            ranked.map { it.recipeId }
+        )
+        requestCount = 0
+        assertTrue(repository.recommendFromSelected(user, listOf(emptyItem), today).isEmpty())
+        assertEquals(0, requestCount)
+    }
+
+    @Test
     fun ingredientRecommendationsDeduplicateInputAndExcludeBlockedRecipes() = runTest {
         assertEquals(listOf(allowed), repository.findByIngredients(listOf(rice, rice)))
         assertEquals(listOf(rice), received)

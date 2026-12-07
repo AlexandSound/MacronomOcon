@@ -52,7 +52,8 @@ fun RecipesScreen(
     onDismiss: () -> Unit,
     onApplyFilters: (Set<MealType>, Set<Difficulty>, Int?) -> Unit = { _, _, _ -> },
     onUnblock: (String) -> Unit = {},
-    onReloadBlocked: () -> Unit = {}
+    onReloadBlocked: () -> Unit = {},
+    onClearIngredientFocus: () -> Unit = {}
 ) {
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -113,6 +114,26 @@ fun RecipesScreen(
                             )
                         }
                     )
+                }
+            }
+        }
+        if (filter == RecipeFilter.ALL && state.data.ingredientFocus.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.recipes_using_selected,
+                            state.data.ingredientFocus.joinToString(", ")
+                        ),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    TextButton(onClick = onClearIngredientFocus, enabled = !state.isLoading) {
+                        Text(stringResource(R.string.show_all_recommendations))
+                    }
                 }
             }
         }

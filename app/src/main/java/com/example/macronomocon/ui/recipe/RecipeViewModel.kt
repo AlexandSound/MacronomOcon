@@ -17,7 +17,9 @@ data class RecipeState(
     val selectedRecipe: Recipe? = null,
     val shareLink: String? = null,
     val filters: RecipeFilters = RecipeFilters(),
-    val blockedRecipes: List<BlockedRecipe> = emptyList()
+    val blockedRecipes: List<BlockedRecipe> = emptyList(),
+    /** Names of the selected pantry ingredients the current results were found from, if any. */
+    val ingredientFocus: List<String> = emptyList()
 )
 
 class RecipeViewModel(private val repository: RecipeRepository) :
@@ -27,7 +29,7 @@ class RecipeViewModel(private val repository: RecipeRepository) :
     fun search(name: String, preferences: UserPreferences = UserPreferences()) =
         action(UiMessage.ERROR_SEARCH_RECIPES) {
             allRecipes = emptyList()
-            updateData { it.copy(recipes = emptyList()) }
+            updateData { it.copy(recipes = emptyList(), ingredientFocus = emptyList()) }
             allRecipes = repository.search(name, preferences)
             updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
         }
@@ -37,7 +39,7 @@ class RecipeViewModel(private val repository: RecipeRepository) :
         preferences: UserPreferences = UserPreferences()
     ) = action(UiMessage.ERROR_RETRIEVE_RECIPES) {
         allRecipes = emptyList()
-        updateData { it.copy(recipes = emptyList()) }
+        updateData { it.copy(recipes = emptyList(), ingredientFocus = emptyList()) }
         allRecipes = repository.findByIngredients(ingredients, preferences)
         updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
     }
@@ -45,14 +47,36 @@ class RecipeViewModel(private val repository: RecipeRepository) :
     fun recommendFromPantry(user: User) = action(UiMessage.ERROR_RETRIEVE_RECIPES) {
         val snapshot = user.copy(pantry = Pantry(user.pantry.items))
         allRecipes = emptyList()
-        updateData { it.copy(recipes = emptyList()) }
+        updateData { it.copy(recipes = emptyList(), ingredientFocus = emptyList()) }
         allRecipes = repository.recommendFromPantry(snapshot)
         updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
     }
 
+    /**
+     * Recommends recipes from only the pantry items whose IDs are in [selectedIds] (SRS 3.1.19).
+     * IDs no longer in the pantry are ignored; when none remain, falls back to whole-pantry
+     * recommendations so the user is never left with a stale, empty selection.
+     */
+    fun recommendFromSelected(user: User, selectedIds: Set<String>) =
+        action(UiMessage.ERROR_RETRIEVE_RECIPES) {
+            val snapshot = user.copy(pantry = Pantry(user.pantry.items))
+            val selected = snapshot.pantry.items.filter { it.pantryItemId in selectedIds }
+            val focus = selected.map { it.ingredient.name }.distinct()
+            allRecipes = emptyList()
+            updateData { it.copy(recipes = emptyList(), ingredientFocus = focus) }
+            allRecipes = if (selected.isEmpty()) {
+                repository.recommendFromPantry(snapshot)
+            } else {
+                repository.recommendFromSelected(snapshot, selected)
+            }
+            updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
+        }
+
     fun loadSaved(ids: Set<String>) = action(UiMessage.ERROR_RETRIEVE_RECIPES) {
         allRecipes = repository.findByIds(ids)
-        updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
+        updateData {
+            it.copy(recipes = allRecipes.filter(it.filters::matches), ingredientFocus = emptyList())
+        }
     }
 
     fun applyFilters(
@@ -102,7 +126,9 @@ class RecipeViewModel(private val repository: RecipeRepository) :
 
     fun loadCustom() = action(UiMessage.ERROR_RETRIEVE_RECIPES) {
         allRecipes = repository.customRecipes()
-        updateData { it.copy(recipes = allRecipes.filter(it.filters::matches)) }
+        updateData {
+            it.copy(recipes = allRecipes.filter(it.filters::matches), ingredientFocus = emptyList())
+        }
     }
 
     fun saveCustomRecipe(recipe: Recipe) = action(UiMessage.ERROR_SAVE_THIS_RECIPE) {
