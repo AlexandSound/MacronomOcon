@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import com.example.macronomocon.ui.MacronomoconApp
 import com.example.macronomocon.ui.common.ViewState
 import com.example.macronomocon.ui.pantry.PantryState
@@ -118,5 +120,30 @@ class RecommendFromSelectedUiTest {
         // Selection mode was left when the search started.
         compose.onNode(hasText("Pantry") and hasClickAction()).performClick()
         compose.onNodeWithText("1 item selected").assertDoesNotExist()
+    }
+
+    @Test
+    fun findRecipesClearsTheTextOfAnEarlierSearch() {
+        compose.setContent { MacronomOconTheme { MacronomoconApp(fixture.container) } }
+        compose.onNode(hasText("Recipes") and hasClickAction()).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("stew")
+        compose.onNode(hasText("Search") and hasClickAction()).performClick()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Bean stew"))
+        compose.onNodeWithText("Plain rice bowl").assertDoesNotExist()
+        compose.onNode(hasText("Pantry") and hasClickAction()).performClick()
+        compose.onNode(hasText("Recipes") and hasClickAction()).performClick()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasSetTextAction())
+        compose.onNode(hasSetTextAction() and hasText("stew")).assertExists()
+
+        compose.onNode(hasText("Pantry") and hasClickAction()).performClick()
+        select("Beans")
+        compose.onNodeWithContentDescription(findRecipes).performClick()
+
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(
+            hasText("Recipes using: Beans")
+        )
+        compose.onNodeWithText("Recipes using: Beans").assertIsDisplayed()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasSetTextAction())
+        compose.onNode(hasSetTextAction() and hasText("stew")).assertDoesNotExist()
     }
 }

@@ -1,6 +1,10 @@
 package com.example.macronomocon.ui.recipe
 
+import com.example.macronomocon.domain.model.Ingredient
 import com.example.macronomocon.domain.model.MealType
+import com.example.macronomocon.domain.model.Pantry
+import com.example.macronomocon.domain.model.PantryItem
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -60,6 +64,27 @@ class RecommendFromSelectedTest {
         assertTrue(focus().isEmpty())
         assertEquals(setOf(fixture.rice, fixture.beans), fixture.requests.last().toSet())
         assertFalse("blocked-beans" in ids())
+    }
+
+    @Test
+    fun selectionsWithoutStockAreIgnored() = runTest(dispatcher) {
+        val salt = PantryItem(
+            Ingredient("salt", "Salt"),
+            0.0,
+            "g",
+            LocalDate.now().plusDays(5),
+            "pantry-salt"
+        )
+        val user = fixture.user().let { it.copy(pantry = Pantry(it.pantry.items + salt)) }
+        vm.recommendFromSelected(user, setOf(salt.pantryItemId, fixture.riceItem.pantryItemId))
+            .join()
+        assertEquals(listOf("Rice"), focus())
+        assertEquals(listOf(fixture.rice), fixture.requests.last())
+
+        // Only an out-of-stock item selected: show whole-pantry results without the indicator.
+        vm.recommendFromSelected(user, setOf(salt.pantryItemId)).join()
+        assertTrue(focus().isEmpty())
+        assertEquals(setOf(fixture.rice, fixture.beans), fixture.requests.last().toSet())
     }
 
     @Test

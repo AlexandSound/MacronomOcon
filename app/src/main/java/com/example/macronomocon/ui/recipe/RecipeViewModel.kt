@@ -54,13 +54,15 @@ class RecipeViewModel(private val repository: RecipeRepository) :
 
     /**
      * Recommends recipes from only the pantry items whose IDs are in [selectedIds] (SRS 3.1.19).
-     * IDs no longer in the pantry are ignored; when none remain, falls back to whole-pantry
-     * recommendations so the user is never left with a stale, empty selection.
+     * IDs no longer in the pantry, or whose stock ran out, are ignored; when none remain, falls
+     * back to whole-pantry recommendations so the user is never left with a stale, empty selection.
      */
     fun recommendFromSelected(user: User, selectedIds: Set<String>) =
         action(UiMessage.ERROR_RETRIEVE_RECIPES) {
             val snapshot = user.copy(pantry = Pantry(user.pantry.items))
-            val selected = snapshot.pantry.items.filter { it.pantryItemId in selectedIds }
+            val selected = snapshot.pantry.items.filter {
+                it.pantryItemId in selectedIds && it.quantity > 0
+            }
             val focus = selected.map { it.ingredient.name }.distinct()
             allRecipes = emptyList()
             updateData { it.copy(recipes = emptyList(), ingredientFocus = focus) }
