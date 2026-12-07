@@ -109,4 +109,20 @@ class MockAppContainerTest {
         container.accounts.savePreferences(preferences)
         assertEquals(preferences, container.accounts.findUser()!!.preferences)
     }
+
+    @Test
+    fun commitMealAppliesThePlanOnlyWhenTheSnapshotStillMatches() = runTest {
+        val container = MockAppContainer(seed)
+        val before = container.accounts.loadPantryItems()
+        val after = listOf(before.single().copy(quantity = 50.0))
+        assertEquals(after, container.accounts.commitMeal(before, after))
+        assertEquals(after, container.accounts.loadPantryItems())
+        try {
+            // Replaying the same request uses a stale snapshot and must not deduct twice.
+            container.accounts.commitMeal(before, emptyList())
+            fail("Stale snapshot accepted")
+        } catch (_: IllegalArgumentException) {
+            assertEquals(after, container.accounts.loadPantryItems())
+        }
+    }
 }
