@@ -121,7 +121,7 @@ class AccountViewModel(
 
     fun updateAccount(user: User) = action(UiMessage.ERROR_UPDATE_YOUR_ACCOUNT) {
         require(user.displayName.isNotBlank())
-        RecipePreferences.from(user.preferences)
+        RecipePreferences.validate(user.preferences)
         val saved = mergeSession(repository.saveUser(user))
         reminders.synchronize(saved)
         updateData { it.copy(user = saved) }

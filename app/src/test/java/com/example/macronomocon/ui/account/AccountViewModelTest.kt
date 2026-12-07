@@ -215,6 +215,10 @@ class AccountViewModelTest {
         ).join()
         assertEquals(UiMessage.ERROR_UPDATE_YOUR_ACCOUNT, vm.uiState.value.errorMessage)
         assertEquals(listOf("vegan"), repository.current?.preferences?.dietaryRestrictions)
+        vm.updateAccount(
+            user.copy(preferences = UserPreferences(cookingMethods = listOf("teleporting")))
+        ).join()
+        assertEquals(listOf("grilling"), repository.current?.preferences?.cookingMethods)
     }
 
     @Test

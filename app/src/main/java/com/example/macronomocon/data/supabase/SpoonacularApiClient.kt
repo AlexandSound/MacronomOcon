@@ -79,6 +79,8 @@ class SpoonacularApiClient(private val client: SupabaseClient) :
         if (filters.diet.isNotEmpty()) put("diet", filters.diet)
         if (filters.intolerances.isNotEmpty()) put("intolerances", filters.intolerances)
         if (filters.cuisine.isNotEmpty()) put("cuisine", filters.cuisine)
+        // Lets the Edge Function return a wider candidate pool for RecipeRepository to rank.
+        if (filters.cookingMethods.isNotEmpty()) put("cookingMethods", filters.cookingMethods)
     }
 
     private suspend fun call(action: String, params: JsonObjectBuilder.() -> Unit): JsonObject {

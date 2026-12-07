@@ -1,6 +1,7 @@
 package com.example.macronomocon.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class RecipePreferencesTest {
@@ -24,15 +25,27 @@ class RecipePreferencesTest {
     }
 
     @Test
-    fun cookingMethodsAndNotificationsDoNotChangeSearchFilters() {
-        assertEquals(
-            RecipePreferences(),
-            RecipePreferences.from(
-                UserPreferences(
-                    cookingMethods = listOf("grilling"),
-                    notificationsEnabled = false
-                )
+    fun cookingMethodsAreCanonicalizedButNeverBecomeFilters() {
+        val filters = RecipePreferences.from(
+            UserPreferences(
+                cookingMethods = listOf("Grill", "stir-fry", "baking", "grilling"),
+                notificationsEnabled = false
             )
+        )
+        assertEquals(RecipePreferences(cookingMethods = "baking,grilling,stir frying"), filters)
+    }
+
+    @Test
+    fun unrecognizedSavedCookingMethodsDoNotBreakSearchButFailValidation() {
+        val legacy = UserPreferences(cookingMethods = listOf("campfire", "steam"))
+        assertEquals("steaming", RecipePreferences.from(legacy).cookingMethods)
+        assertThrows(IllegalArgumentException::class.java) {
+            RecipePreferences.validate(legacy)
+        }
+        assertEquals(
+            "steaming",
+            RecipePreferences.validate(legacy.copy(cookingMethods = listOf("steam")))
+                .cookingMethods
         )
     }
 

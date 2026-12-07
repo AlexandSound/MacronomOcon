@@ -127,8 +127,8 @@
     <string name="profile_cuisines">Preferred cuisines (comma-separated)</string>
     <string name="profile_cuisines_help">Choose from African, Asian, American, British, Cajun, Caribbean, Chinese, Eastern European, European, French, German, Greek, Indian, Irish, Italian, Japanese, Jewish, Korean, Latin American, Mediterranean, Mexican, Middle Eastern, Nordic, Southern, Spanish, Thai and Vietnamese. Leave blank for any cuisine.</string>
     <string name="profile_cooking_methods">Cooking methods (comma-separated)</string>
-    <string name="profile_methods_help">For example: baking, grilling, steaming. These are saved to your profile; recommendation filtering currently uses diets, intolerances and cuisines.</string>
-    <string name="profile_invalid_input">Enter a display name (up to 100 characters), supported diets and cuisines, and no more than 500 characters per preference field.</string>
+    <string name="profile_methods_help">Choose from air frying, baking, boiling, braising, broiling, frying, grilling, microwaving, poaching, pressure cooking, roasting, sauteing, slow cooking, smoking, steaming and stir frying. Recipes that use them are shown first; others are still included.</string>
+    <string name="profile_invalid_input">Enter a display name (up to 100 characters), supported diets, cuisines and cooking methods, and no more than 500 characters per preference field.</string>
     <string name="save_profile">Save profile</string>
     <string name="save_changes">Save changes</string>
     <string name="change_email">Change email</string>
