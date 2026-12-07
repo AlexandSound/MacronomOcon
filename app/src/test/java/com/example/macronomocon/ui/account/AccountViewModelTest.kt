@@ -156,6 +156,21 @@ class AccountViewModelTest {
         assertEquals(UiMessage.ERROR_SIGN_IN, vm.uiState.value.errorMessage)
     }
 
+    /**
+     * Basis path testing: Delete Account, action-outcome control-flow graph.
+     * Scope: deleteAccount inside StateViewModel.action; repository.deleteUser is a stubbed
+     * operation and reminder synchronization succeeds. Collapse account reset into one node.
+     * Decisions: did deletion throw, and if so, was it CancellationException?
+     * Two binary decisions give V(G) = 2 + 1 = 3 for this outcome-level graph.
+     * Independent basis paths (each introduces a previously unused outcome edge):
+     * P1: entry -> delete succeeds -> synchronize(null) -> reset AccountState -> finally -> exit.
+     * P2: entry -> ordinary exception -> report ERROR_DELETE_YOUR_ACCOUNT -> finally -> exit.
+     * P3: entry -> cancellation -> rethrow -> finally -> cancelled exit.
+     * This test executes P2 with repository.fail=true and verifies the user remains signed in,
+     * then P1 with fail=false and verifies the account is cleared. P3 is not exercised here.
+     * This documents partial basis coverage, not cancellation, reminder failures, mutex logic,
+     * error-message fallback logic, the profile confirmation UI, or the live Supabase endpoint.
+     */
     @Test
     fun successfulDeletionClearsAccountButFailedDeletionKeepsIt() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
@@ -189,6 +204,24 @@ class AccountViewModelTest {
         assertNull(vm.uiState.value.data.notice)
     }
 
+    /**
+     * Basis path testing: Update Account Information, validation-level control-flow graph.
+     * Scope: updateAccount -> RecipePreferences.validate -> RecipePreferences.from.
+     * Treat each require as one decision: N = nonblank name, M = supported cooking methods,
+     * R = supported dietary restrictions, C = supported cuisines. Save/session merge/reminder
+     * synchronization are collapsed into a successful save node; rejection goes to action error.
+     * Graph: entry -> N -> M -> R -> C -> save -> exit; any false edge -> error -> exit.
+     * Four binary decisions give V(G) = 4 + 1 = 5 for this validation-level graph.
+     * Independent basis paths (each rejection adds a new false edge):
+     * P1: N=T, M=T, R=T, C=T -> save (Thomas, grilling, vegan, italian).
+     * P2: N=F -> reject blank name (not exercised by this test).
+     * P3: N=T, M=F -> reject teleporting; previously saved grilling remains unchanged.
+     * P4: N=T, M=T, R=F -> reject unsupported restriction; saved vegan remains unchanged.
+     * P5: N=T, M=T, R=T, C=F -> reject unsupported cuisine (not exercised by this test).
+     * This test executes P1, P4, P3 in that order, so it covers three of these five basis paths.
+     * It does not claim full operand/loop-level coverage inside validation, mergeSession,
+     * repository failures, cancellation, or the account-editing UI.
+     */
     @Test
     fun profileSaveKeepsPreferencesAndRejectsUnsupportedRestrictions() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
