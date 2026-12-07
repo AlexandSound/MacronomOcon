@@ -7,8 +7,8 @@ import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.MealType
-import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.PantryItem
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import com.example.macronomocon.ui.common.UiMessage
@@ -264,6 +264,165 @@ class AccountViewModelTest {
         assertEquals(listOf("grilling"), repository.current?.preferences?.cookingMethods)
     }
 
+    /**
+     * Basis path testing for AccountViewModel.updateAccount (SRS 3.1.5 Update account
+     * information).
+     *
+     * Flow graph nodes (line numbers in AccountViewModel.kt; the block runs inside
+     * StateViewModel.action, which catches any exception at StateViewModel.kt line 48 and shows
+     * ERROR_UPDATE_YOUR_ACCOUNT at line 49):
+     *   132  require(display name is not blank)        false -> E, true -> 133
+     *   133  RecipePreferences.validate(preferences)   throws -> E, returns -> 134
+     *   134  repository.saveUser(user)                 throws -> E, returns -> 135
+     *        (mergeSession, line 178, is a separate function and is not expanded here)
+     *   135  synchronize reminders with the saved user
+     *   136  put the saved user in the state
+     *   E    error shown, saved account unchanged (StateViewModel.kt line 49)
+     *   T    account updated
+     *
+     * Cyclomatic complexity V(G) = 3 decision nodes + 1 = 4
+     *
+     * Independent paths:
+     *   P1: 132F -> E
+     *       -> updateAccount_p1_blankDisplayNameIsRejected
+     *   P2: 132 -> 133 throws -> E
+     *       -> updateAccount_p2_unsupportedPreferencesAreRejected
+     *   P3: 132 -> 133 -> 134 throws -> E
+     *       -> updateAccount_p3_failedSaveShowsErrorAndKeepsAccount
+     *   P4: 132 -> 133 -> 134 -> 135 -> 136 -> T
+     *       -> updateAccount_p4_validChangesAreSaved
+     *
+     * profileSaveKeepsPreferencesAndRejectsUnsupportedRestrictions above also follows P4 and P2.
+     */
+    @Test
+    fun updateAccount_p1_blankDisplayNameIsRejected() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        val user = requireNotNull(vm.user)
+        vm.updateAccount(user.copy(displayName = "   ")).join()
+        assertEquals(UiMessage.ERROR_UPDATE_YOUR_ACCOUNT, vm.uiState.value.errorMessage)
+        assertEquals("Student", repository.current?.displayName)
+        assertEquals("Student", vm.user?.displayName)
+    }
+
+    @Test
+    fun updateAccount_p2_unsupportedPreferencesAreRejected() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        val user = requireNotNull(vm.user)
+        vm.updateAccount(
+            user.copy(
+                displayName = "Thomas",
+                preferences = UserPreferences(cookingMethods = listOf("teleporting"))
+            )
+        ).join()
+        assertEquals(UiMessage.ERROR_UPDATE_YOUR_ACCOUNT, vm.uiState.value.errorMessage)
+        assertEquals("Student", repository.current?.displayName)
+        assertEquals(user, vm.user)
+    }
+
+    @Test
+    fun updateAccount_p3_failedSaveShowsErrorAndKeepsAccount() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        val user = requireNotNull(vm.user)
+        repository.saveFailure = IllegalStateException("Sensitive transport error")
+        vm.updateAccount(user.copy(displayName = "Thomas")).join()
+        assertEquals(UiMessage.ERROR_UPDATE_YOUR_ACCOUNT, vm.uiState.value.errorMessage)
+        assertEquals(user, vm.user)
+        assertFalse(vm.uiState.value.isLoading)
+    }
+
+    @Test
+    fun updateAccount_p4_validChangesAreSaved() = runTest(dispatcher) {
+        val synced = mutableListOf<User?>()
+        val vm = AccountViewModel(repository, PantryReminders { synced += it })
+        vm.logIn("student@example.com", "password123").join()
+        val user = requireNotNull(vm.user)
+        val preferences = UserPreferences(
+            dietaryRestrictions = listOf("vegan"),
+            cookingMethods = listOf("grilling"),
+            notificationsEnabled = false
+        )
+        vm.updateAccount(user.copy(displayName = "Thomas", preferences = preferences)).join()
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals("Thomas", vm.user?.displayName)
+        assertEquals(preferences, vm.user?.preferences)
+        assertEquals(vm.user, repository.current)
+        assertEquals(vm.user, synced.last())
+    }
+
+    /**
+     * Basis path testing for AccountViewModel.changePassword (SRS 3.1.5 Update account
+     * information).
+     *
+     * Flow graph nodes (line numbers in AccountViewModel.kt; the block runs inside
+     * StateViewModel.action, which catches any exception at StateViewModel.kt line 48 and asks
+     * errorFor for a message at line 49):
+     *   169  clearNotice()
+     *   170  require(PasswordPolicy.isValid(password))   false -> 167, true -> 171
+     *   171  repository.updatePassword(password)        throws -> 167, returns -> 172
+     *   167  errorFor: failure is an AccountException    true -> S, false -> G
+     *        (reason is never null, so the second ?. never branches)
+     *   172  notice = PASSWORD_UPDATED, then T
+     *   S    specific message from registrationError (line 95), e.g. ERROR_WEAK_PASSWORD
+     *   G    generic ERROR_UPDATE_PASSWORD (StateViewModel.kt line 49)
+     *   T    password changed
+     *
+     * Cyclomatic complexity V(G) = 3 decision nodes + 1 = 4
+     *
+     * Independent paths:
+     *   P1: 169 -> 170F -> 167F -> G
+     *       -> changePassword_p1_invalidPasswordNeverReachesService
+     *   P2: 169 -> 170 -> 171 throws -> 167F -> G
+     *       -> changePassword_p2_unexpectedFailureShowsGenericError
+     *   P3: 169 -> 170 -> 171 throws -> 167T -> S
+     *       -> changePassword_p3_rejectionShowsSpecificReason
+     *   P4: 169 -> 170 -> 171 -> 172 -> T
+     *       -> changePassword_p4_validPasswordIsUpdated
+     *
+     * failedPasswordChangeShowsErrorAndNoSuccessNotice above also follows P2.
+     */
+    @Test
+    fun changePassword_p1_invalidPasswordNeverReachesService() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        vm.changePassword("password").join()
+        assertEquals(UiMessage.ERROR_UPDATE_PASSWORD, vm.uiState.value.errorMessage)
+        assertNull(repository.password)
+        assertNull(vm.uiState.value.data.notice)
+    }
+
+    @Test
+    fun changePassword_p2_unexpectedFailureShowsGenericError() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        repository.passwordFailure = IllegalStateException("Sensitive transport error")
+        vm.changePassword("New-password1!").join()
+        assertEquals(UiMessage.ERROR_UPDATE_PASSWORD, vm.uiState.value.errorMessage)
+        assertNull(vm.uiState.value.data.notice)
+    }
+
+    @Test
+    fun changePassword_p3_rejectionShowsSpecificReason() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        repository.passwordFailure = AccountException(AccountException.Reason.WEAK_PASSWORD)
+        vm.changePassword("New-password1!").join()
+        assertEquals(UiMessage.ERROR_WEAK_PASSWORD, vm.uiState.value.errorMessage)
+        assertNull(vm.uiState.value.data.notice)
+    }
+
+    @Test
+    fun changePassword_p4_validPasswordIsUpdated() = runTest(dispatcher) {
+        val vm = AccountViewModel(repository)
+        vm.logIn("student@example.com", "password123").join()
+        vm.changePassword("New-password1!").join()
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals("New-password1!", repository.password)
+        assertEquals(UiMessage.PASSWORD_UPDATED, vm.uiState.value.data.notice)
+    }
+
     @Test
     fun profileRefreshPreservesCommentsAndPantryForSameAccount() = runTest(dispatcher) {
         val vm = AccountViewModel(repository)
@@ -411,7 +570,11 @@ class AccountViewModelTest {
             current = null
         }
         override suspend fun verifyOtp(code: String) = requireNotNull(current)
-        override suspend fun saveUser(user: User) = user.also { current = it }
+        var saveFailure: Exception? = null
+        override suspend fun saveUser(user: User): User {
+            saveFailure?.let { throw it }
+            return user.also { current = it }
+        }
         override suspend fun savePreferences(preferences: UserPreferences) =
             saveUser(requireNotNull(current).updatePreferences(preferences))
         override suspend fun updateEmail(email: String): String {
@@ -419,8 +582,12 @@ class AccountViewModelTest {
             this.email = email
             return requireNotNull(current).email
         }
+        var password: String? = null
+        var passwordFailure: Exception? = null
         override suspend fun updatePassword(password: String) {
             check(!fail)
+            passwordFailure?.let { throw it }
+            this.password = password
         }
         override suspend fun deleteUser() {
             check(!fail)
@@ -448,10 +615,16 @@ class AccountViewModelTest {
                 .also { on(recipe.recipeId) += it }
         }
         override suspend fun deleteComment(comment: Comment) {
-            check(discussion.values.any { list -> list.removeAll { it.commentId == comment.commentId } })
+            check(
+                discussion.values.any { list ->
+                    list.removeAll { it.commentId == comment.commentId }
+                }
+            )
         }
         override suspend fun likeComment(comment: Comment): Comment {
-            val list = discussion.values.first { list -> list.any { it.commentId == comment.commentId } }
+            val list = discussion.values.first { list ->
+                list.any { it.commentId == comment.commentId }
+            }
             val index = list.indexOfFirst { it.commentId == comment.commentId }
             return list[index].like(requireNotNull(current)).also { list[index] = it }
         }
