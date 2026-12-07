@@ -7,8 +7,8 @@ import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.MealType
-import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.PantryItem
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
 import com.example.macronomocon.ui.common.UiMessage
@@ -582,10 +582,16 @@ class AccountViewModelTest {
                 .also { on(recipe.recipeId) += it }
         }
         override suspend fun deleteComment(comment: Comment) {
-            check(discussion.values.any { list -> list.removeAll { it.commentId == comment.commentId } })
+            check(
+                discussion.values.any { list ->
+                    list.removeAll { it.commentId == comment.commentId }
+                }
+            )
         }
         override suspend fun likeComment(comment: Comment): Comment {
-            val list = discussion.values.first { list -> list.any { it.commentId == comment.commentId } }
+            val list = discussion.values.first { list ->
+                list.any { it.commentId == comment.commentId }
+            }
             val index = list.indexOfFirst { it.commentId == comment.commentId }
             return list[index].like(requireNotNull(current)).also { list[index] = it }
         }
