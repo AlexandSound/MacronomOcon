@@ -56,6 +56,7 @@ class RecipeRepositoryTest {
     }
     private var inserted: Recipe? = null
     private var updated: Recipe? = null
+    private val deleted = mutableListOf<String>()
     private val storage = object : RecipeUserDataSource {
         override suspend fun blockedRecipeIds(): Set<String> = setOf(blocked.recipeId)
         override suspend fun setFavorite(recipe: Recipe, value: Boolean) = Unit
@@ -71,6 +72,9 @@ class RecipeRepositoryTest {
         override suspend fun findCustom(recipeId: String): Recipe =
             custom.takeIf { it.recipeId == recipeId } ?: throw NoSuchElementException()
         override suspend fun updateCustom(recipe: Recipe): Recipe = recipe.also { updated = it }
+        override suspend fun deleteCustom(recipeId: String) {
+            deleted += recipeId
+        }
         override suspend fun createShareLink(recipeId: String): String =
             "https://example.com/recipes/$recipeId"
     }
@@ -345,6 +349,15 @@ class RecipeRepositoryTest {
         val provider = runCatching { repository.updateCustom(allowed) }
         assertTrue(provider.exceptionOrNull() is IllegalArgumentException)
         assertEquals(custom, updated)
+    }
+
+    @Test
+    fun onlyCustomRecipesCanBeDeleted() = runTest {
+        repository.deleteCustom(custom)
+        assertEquals(listOf(custom.recipeId), deleted)
+        val provider = runCatching { repository.deleteCustom(allowed) }
+        assertTrue(provider.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(listOf(custom.recipeId), deleted)
     }
 
     @Test

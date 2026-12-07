@@ -79,6 +79,13 @@ class SupabaseRecipeUserData(private val connection: SupabaseConnection) : Recip
         }.decodeSingle<JsonObject>()
     )
 
+    // RLS limits the delete to the owner's row; a trigger removes the recipe's comments.
+    // Requiring the returned row reports a filtered delete instead of silently succeeding.
+    override suspend fun deleteCustom(recipeId: String) {
+        val deleted = connection.createQuery(CUSTOM_TABLE).delete(mapOf("recipe_id" to recipeId))
+        check(deleted.size == 1) { "Recipe was not deleted" }
+    }
+
     override suspend fun createShareLink(recipeId: String): String {
         val user = connection.client.auth.currentUserOrNull()
         val shareId = UUID.randomUUID().toString()

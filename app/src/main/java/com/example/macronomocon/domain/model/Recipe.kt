@@ -16,7 +16,9 @@ data class Recipe(
     // Provider fallbacks remain displayable, but must not satisfy filters for missing data.
     val mealTypeKnown: Boolean = true,
     val difficultyKnown: Boolean = true,
-    val completionTimeKnown: Boolean = true
+    val completionTimeKnown: Boolean = true,
+    /** Number of servings when known; provider recipes may leave it unset. */
+    val servings: Int? = null
 ) {
     companion object {
         /** Recipes with a total time under this many minutes count as quick. */
@@ -33,6 +35,7 @@ data class Recipe(
     init {
         require(prepTime >= 0 && cookTime >= 0)
         require(prepTime.toLong() + cookTime <= Int.MAX_VALUE)
+        require(servings == null || servings > 0)
     }
 
     /** Index-based edits support repeated ingredients, e.g. in a sauce and filling. */

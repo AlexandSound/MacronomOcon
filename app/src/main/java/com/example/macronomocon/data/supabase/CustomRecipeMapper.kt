@@ -21,6 +21,7 @@ import kotlinx.serialization.json.put
 /**
  * Maps `custom_recipes` rows to domain models. `ingredients` is a jsonb array of
  * `{ingredient_id, name, category, quantity, unit}`; `instructions` and `tools_needed` are text[].
+ * `servings` and `image_url` are optional.
  */
 object CustomRecipeMapper {
     /** Insert/update payload. `recipe_id` and `user_id` are left to Postgres and RLS. */
@@ -56,6 +57,8 @@ object CustomRecipeMapper {
                 }.filter { it.isNotEmpty() }
             )
         )
+        put("servings", recipe.servings)
+        put("image_url", recipe.imageUrl?.trim()?.takeIf { it.isNotEmpty() })
     }
 
     fun recipe(json: JsonObject): Recipe = Recipe(
@@ -72,6 +75,8 @@ object CustomRecipeMapper {
             json.int("cook_time")?.let { it >= 0 } == true,
         cuisine = json.string("cuisine").orEmpty(),
         toolsNeeded = json.array("tools_needed").mapNotNull { it.content() },
+        servings = json.int("servings")?.takeIf { it > 0 },
+        imageUrl = json.string("image_url"),
         // Rows are user-edited, so one malformed ingredient is skipped instead of failing the recipe.
         requirements = json.array("ingredients").mapNotNull {
             runCatching { requirement(it.jsonObject) }.getOrNull()

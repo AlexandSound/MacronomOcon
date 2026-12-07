@@ -142,6 +142,12 @@ class RecipeRepository(
         return userData.updateCustom(r)
     }
 
+    /** Deletes an owned custom recipe together with its comments (SRS 3.1.25). */
+    suspend fun deleteCustom(r: Recipe) {
+        require(r.isCustom()) { "Only custom recipes can be deleted" }
+        userData.deleteCustom(r.recipeId)
+    }
+
     suspend fun createShareLink(r: Recipe): String = userData.createShareLink(r.recipeId)
 
     private fun methods(preferences: UserPreferences): List<String> =

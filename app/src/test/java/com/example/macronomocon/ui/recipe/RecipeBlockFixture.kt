@@ -66,6 +66,7 @@ internal class RecipeBlockFixture {
         override suspend fun findCustom(recipeId: String): Recipe = error("Not used")
         override suspend fun saveCustom(recipe: Recipe): Recipe = error("Not used")
         override suspend fun updateCustom(recipe: Recipe): Recipe = error("Not used")
+        override suspend fun deleteCustom(recipeId: String) = error("Not used")
         override suspend fun createShareLink(recipeId: String): String = error("Not used")
     }
     val repository = RecipeRepository(api, storage)

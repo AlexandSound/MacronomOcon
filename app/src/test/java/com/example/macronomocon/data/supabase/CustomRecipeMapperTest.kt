@@ -6,6 +6,7 @@ import com.example.macronomocon.domain.model.MealType
 import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.RecipeIngredient
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -42,6 +43,15 @@ class CustomRecipeMapperTest {
     @Test
     fun rowRoundTripsToTheSameRecipe() {
         assertEquals(recipe, CustomRecipeMapper.recipe(stored(CustomRecipeMapper.row(recipe))))
+    }
+
+    @Test
+    fun servingsAndImageRoundTripAndBlankImageIsStoredAsNull() {
+        val detailed = recipe.copy(servings = 4, imageUrl = "https://example.com/rice.jpg")
+        assertEquals(detailed, CustomRecipeMapper.recipe(stored(CustomRecipeMapper.row(detailed))))
+        val row = CustomRecipeMapper.row(recipe.copy(imageUrl = "  "))
+        assertEquals(JsonNull, row["image_url"])
+        assertEquals(JsonNull, row["servings"])
     }
 
     @Test
