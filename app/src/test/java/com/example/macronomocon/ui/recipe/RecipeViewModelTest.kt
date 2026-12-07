@@ -5,6 +5,7 @@ import com.example.macronomocon.domain.model.Difficulty
 import com.example.macronomocon.domain.model.MealType
 import com.example.macronomocon.ui.common.UiMessage
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,6 +34,22 @@ class RecipeViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
+    /**
+     * Basis path testing: Filter Recommended Recipes (SRS 3.1.9).
+     * Scope: the category-level control-flow graph of RecipeFilters.matches for one recipe.
+     * Treat each complete category expression as one decision: M = meal matches,
+     * D = difficulty matches, T = time matches. An inactive category evaluates to true.
+     * Graph: entry -> M -> D -> T -> include; any false edge goes to exclude -> exit.
+     * Both include and exclude reach exit. Three binary decisions give V(G) = 3 + 1 = 4.
+     * Independent basis paths (each adds a previously unused decision edge):
+     * P1: M=true, D=true, T=true -> include (Lunch in the first applyFilters call).
+     * P2: M=false -> exclude (Breakfast in the first call).
+     * P3: M=true, D=false -> exclude (Dinner in the first call).
+     * P4: M=true, D=true, T=false -> exclude (Lunch in the final 20-minute call).
+     * The middle call also checks the inactive-time case and OR within selections.
+     * This is category-level basis coverage, not full operand-level coverage of the
+     * short-circuit expressions, constructor validation, or the list traversal.
+     */
     @Test
     fun multipleSelectionsUseOrWithinCategoriesAndAndAcrossCategories() = runTest(dispatcher) {
         filterVm.search("Dish").join()
@@ -47,11 +64,19 @@ class RecipeViewModelTest {
             setOf(Difficulty.MEDIUM, Difficulty.HARD)
         )
         assertEquals(listOf("lunch", "dinner"), ids())
+        filterVm.applyFilters(
+            setOf(MealType.LUNCH, MealType.DINNER),
+            setOf(Difficulty.MEDIUM, Difficulty.HARD),
+            20
+        )
+        assertTrue(ids().isEmpty())
     }
 
     @Test
     fun timeLimitIsInclusiveAndIncludesBothPrepAndCookTime() = runTest(dispatcher) {
-        filterFixture.load = { listOf(filterFixture.breakfast, filterFixture.lunch, filterFixture.snack) }
+        filterFixture.load = {
+            listOf(filterFixture.breakfast, filterFixture.lunch, filterFixture.snack)
+        }
         filterVm.search("Dish").join()
         filterVm.applyFilters(maxMinutes = 20)
         assertEquals(listOf("breakfast", "snack"), ids())
@@ -164,6 +189,20 @@ class RecipeViewModelTest {
         assertEquals(listOf(blockFixture.other), reloaded.uiState.value.data.recipes)
     }
 
+    /**
+     * Basis path testing: Do Not Recommend, action-outcome control-flow graph.
+     * Scope: StateViewModel.action around blockRecipe, with a matching selected recipe.
+     * Collapse list updates into one node and treat storage as success or an exception;
+     * distinguish cancellation from other exceptions as the action's catch clauses do.
+     * Two binary decisions (exception? cancellation?) give V(G) = 2 + 1 = 3.
+     * P1: entry -> storage succeeds -> remove recipe/clear detail -> finally -> exit.
+     * P2: entry -> IOException -> report error/preserve data -> finally -> exit.
+     * P3: entry -> CancellationException -> rethrow/preserve data -> finally -> cancel.
+     * Each path introduces a new outcome edge. This test exercises P2 then P1 on retry;
+     * cancelledBlockPreservesRecipeWithoutReportingFailure below exercises P3.
+     * These paths cover action outcomes, not internal list predicates, mutex scheduling,
+     * the error-message fallback expression, button rendering, or live Supabase calls.
+     */
     @Test
     fun failedBlockKeepsRecipeAndReportsErrorThenAllowsRetry() = runTest(dispatcher) {
         blockVm.search("rice").join()
@@ -179,6 +218,21 @@ class RecipeViewModelTest {
         blockVm.blockRecipe(blockFixture.recipe).join()
         assertNull(blockVm.uiState.value.errorMessage)
         assertNull(blockVm.uiState.value.data.selectedRecipe)
+    }
+
+    @Test
+    fun cancelledBlockPreservesRecipeWithoutReportingFailure() = runTest(dispatcher) {
+        blockVm.search("rice").join()
+        blockVm.loadRecipe(blockFixture.recipe.recipeId).join()
+        val before = blockVm.uiState.value.data
+        blockFixture.saveBlock = { throw CancellationException("Cancelled") }
+        val job = blockVm.blockRecipe(blockFixture.recipe)
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(before, blockVm.uiState.value.data)
+        assertTrue(blockFixture.blocked.isEmpty())
+        assertNull(blockVm.uiState.value.errorMessage)
+        assertFalse(blockVm.uiState.value.isLoading)
     }
 
     @Test
@@ -205,7 +259,10 @@ class RecipeViewModelTest {
     fun blockedListLoadsNamesAndUnblockRestoresSearchAndRecommendations() = runTest(dispatcher) {
         blockFixture.blocked += blockFixture.recipe.recipeId
         blockVm.loadBlockedRecipes().join()
-        assertEquals(blockFixture.recipe.name, blockVm.uiState.value.data.blockedRecipes.single().name)
+        assertEquals(
+            blockFixture.recipe.name,
+            blockVm.uiState.value.data.blockedRecipes.single().name
+        )
         blockVm.unblockRecipe(blockFixture.recipe.recipeId).join()
         assertTrue(blockVm.uiState.value.data.blockedRecipes.isEmpty())
         assertTrue(blockFixture.blocked.isEmpty())
