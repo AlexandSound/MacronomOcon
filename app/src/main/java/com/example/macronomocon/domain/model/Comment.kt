@@ -4,7 +4,6 @@ import java.time.Instant
 
 data class Comment(
     val commentId: String,
-    val recipeId: String,
     val authorId: String,
     val text: String,
     val imageUrl: String? = null,
@@ -13,7 +12,7 @@ data class Comment(
     val authorName: String = ""
 ) {
     init {
-        require(commentId.isNotBlank() && recipeId.isNotBlank() && authorId.isNotBlank())
+        require(commentId.isNotBlank() && authorId.isNotBlank())
         require(text.isNotBlank() || !imageUrl.isNullOrBlank())
     }
 

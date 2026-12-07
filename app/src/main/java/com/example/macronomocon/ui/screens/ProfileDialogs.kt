@@ -61,11 +61,12 @@ internal fun EditProfileDialog(
     var submitting by remember { mutableStateOf(false) }
     val busy = state.isLoading || submitting
     val scope = rememberCoroutineScope()
-    val preferences = user.preferences.copy(
-        dietaryRestrictions = entries(restrictions),
-        preferredCuisines = entries(cuisines),
-        cookingMethods = entries(methods)
+    val edited = user.setFoodPreferences(
+        entries(restrictions),
+        entries(cuisines),
+        entries(methods)
     )
+    val preferences = edited.preferences
     val valid = displayName.isNotBlank() &&
         displayName.length <= ProfileLimits.DISPLAY_NAME &&
         restrictions.length <= ProfileLimits.PREFERENCE_TEXT &&
@@ -124,10 +125,7 @@ internal fun EditProfileDialog(
                     scope.launch {
                         try {
                             if (onSave(
-                                    user.copy(
-                                        displayName = displayName.trim(),
-                                        preferences = preferences
-                                    )
+                                    edited.copy(displayName = displayName.trim())
                                 )
                             ) {
                                 onDismiss()

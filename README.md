@@ -41,6 +41,7 @@ di/       AppContainer: creates and injects dependencies
 ### Requirements
 
 - Android Studio with JDK 17 or later (the bundled JDK works)
+- Android SDK Platform 37 (compile and target SDK); install it from Android Studio's SDK Manager if Gradle sync asks for it
 - An Android device or emulator running Android 7.0 (API 24) or later. Barcode scanning
   needs Google Play services, so use a "Google Play" emulator image.
 

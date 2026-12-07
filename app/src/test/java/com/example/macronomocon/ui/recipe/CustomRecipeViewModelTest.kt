@@ -83,8 +83,8 @@ class CustomRecipeViewModelTest {
     @Test
     fun deleteRemovesRecipeCommentsAndBookmarks() = runTest(dispatcher) {
         val saved = create()
-        container.accounts.publishComment(saved.recipeId, "Tasty", null)
-        container.accounts.publishComment(provider.recipeId, "Keep me", null)
+        container.accounts.publishComment(saved, "Tasty", null)
+        container.accounts.publishComment(provider, "Keep me", null)
         container.recipes.setFavorite(saved, true)
         vm.loadCustom().join()
         vm.loadRecipe(saved.recipeId).join()
@@ -95,8 +95,8 @@ class CustomRecipeViewModelTest {
         assertNull(vm.uiState.value.data.selectedRecipe)
         assertTrue(vm.uiState.value.data.recipes.isEmpty())
         assertTrue(container.recipes.customRecipes().isEmpty())
-        assertTrue(container.accounts.loadComments(saved.recipeId).isEmpty())
-        assertEquals(1, container.accounts.loadComments(provider.recipeId).size)
+        assertTrue(container.accounts.loadComments(saved).comments.isEmpty())
+        assertEquals(1, container.accounts.loadComments(provider).comments.size)
         assertFalse(saved.recipeId in container.accounts.findUser()!!.favoriteRecipeIds)
         vm.loadRecipe(saved.recipeId).join()
         assertEquals(UiMessage.ERROR_LOAD_THIS_RECIPE, vm.uiState.value.errorMessage)

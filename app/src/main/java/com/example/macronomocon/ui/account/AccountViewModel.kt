@@ -8,6 +8,7 @@ import com.example.macronomocon.domain.model.AccountException
 import com.example.macronomocon.domain.model.AuthenticationResult
 import com.example.macronomocon.domain.model.Comment
 import com.example.macronomocon.domain.model.PasswordPolicy
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.RecipePreferences
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.domain.model.UserPreferences
@@ -25,9 +26,16 @@ data class AccountState(
     val user: User? = null,
     val registrationSubmitted: Boolean = false,
     val requiresOtp: Boolean = false,
-    val commentRecipeId: String? = null,
+    /** The recipe whose comments are open; it owns them by composition. */
+    val commentRecipe: Recipe? = null,
     val notice: UiMessage? = null
-)
+) {
+    /** A different account starts without the previous account's open comment thread. */
+    fun withUser(next: User?): AccountState = copy(
+        user = next,
+        commentRecipe = commentRecipe.takeIf { next != null && next.userId == user?.userId }
+    )
+}
 
 class AccountViewModel(
     private val repository: AccountRepository,
@@ -70,7 +78,7 @@ class AccountViewModel(
     fun loadAccount() = action(UiMessage.ERROR_LOAD_YOUR_ACCOUNT) {
         val user = mergeSession(repository.findUser())
         reminders.synchronize(user)
-        updateData { it.copy(user = user) }
+        updateData { it.withUser(user) }
     }
 
     fun register(email: String, password: String) = action(
@@ -81,7 +89,7 @@ class AccountViewModel(
         repository.register(email.trim(), password)
         val user = mergeSession(repository.findUser())
         reminders.synchronize(user)
-        updateData { it.copy(registrationSubmitted = true, user = user) }
+        updateData { it.withUser(user).copy(registrationSubmitted = true) }
     }
 
     private fun registrationError(reason: AccountException.Reason) = when (reason) {
@@ -164,73 +172,52 @@ class AccountViewModel(
         updateData { it.copy(notice = UiMessage.PASSWORD_UPDATED) }
     }
 
-    /** Refresh remote profile fields without dropping this session's pantry or loaded comments. */
+    /** Refresh remote profile fields without dropping this session's pantry. */
     private fun mergeSession(remote: User?): User? {
         val current = data.user
         return if (remote != null && current?.userId == remote.userId) {
-            remote.copy(pantry = current.pantry, comments = current.comments)
+            remote.copy(pantry = current.pantry)
         } else {
             remote
         }
     }
 
-    fun commentsForRecipe(recipeId: String): List<Comment> =
-        data.user?.comments.orEmpty().filter { it.recipeId == recipeId }.sortedBy { it.timestamp }
-
-    /** Loads every user's comments on [recipeId] into the signed-in [User]. */
-    fun loadComments(recipeId: String) = action(UiMessage.ERROR_LOAD_COMMENTS) {
+    /** Loads every user's comments on [recipe] into that recipe. */
+    fun loadComments(recipe: Recipe) = action(UiMessage.ERROR_LOAD_COMMENTS) {
         requireNotNull(data.user)
-        require(recipeId.isNotBlank())
-        updateData { it.copy(commentRecipeId = recipeId) }
-        val shared = repository.loadComments(recipeId)
-        updateData { state ->
-            require(shared.all { it.recipeId == recipeId })
-            state.copy(
-                user = state.user?.let { user ->
-                    user.copy(
-                        comments =
-                        user.comments.filterNot { it.recipeId == recipeId } + shared
-                    )
-                }
-            )
-        }
+        require(recipe.recipeId.isNotBlank())
+        updateData { it.copy(commentRecipe = recipe.replaceComments(emptyList())) }
+        val loaded = repository.loadComments(recipe)
+        require(loaded.recipeId == recipe.recipeId)
+        updateData { it.copy(commentRecipe = loaded) }
     }
 
-    /** Accepts an existing image URL or uploads a local picker URI before publishing. */
+    private fun updateCommentRecipe(change: (Recipe) -> Recipe) = updateData { state ->
+        state.copy(commentRecipe = change(requireNotNull(state.commentRecipe)))
+    }
+
+    /**
+     * Accepts an existing image URL or uploads a local picker URI before publishing
+     * (SRS 3.1.20).
+     */
     fun publishComment(text: String, imageUrl: String? = null, photoUri: String? = null) =
         action(UiMessage.ERROR_PUBLISH_THIS_COMMENT) {
-            val recipeId = requireNotNull(data.commentRecipeId)
+            val recipe = requireNotNull(data.commentRecipe)
             requireNotNull(data.user)
             require(imageUrl == null || photoUri == null)
             require(text.isNotBlank() || !imageUrl.isNullOrBlank() || !photoUri.isNullOrBlank())
             val uploadedUrl = photoUri?.let { requireNotNull(images).upload(it) } ?: imageUrl
-            val published = repository.publishComment(recipeId, text.trim(), uploadedUrl)
-            updateData { state ->
-                val user = requireNotNull(state.user)
-                require(published.isAuthor(user))
-                state.copy(
-                    user = user.copy(
-                        comments =
-                        user.comments.filterNot { it.commentId == published.commentId } + published
-                    )
-                )
-            }
+            val published = repository.publishComment(recipe, text.trim(), uploadedUrl)
+            require(published.isAuthor(requireNotNull(data.user)))
+            updateCommentRecipe { it.addComment(published) }
         }
 
+    /** Deletes the signed-in user's own comment (SRS 3.1.21). */
     fun deleteComment(comment: Comment) = action(UiMessage.ERROR_DELETE_THIS_COMMENT) {
         // Validates authorship before the request; the server enforces it again.
         require(comment.isAuthor(requireNotNull(data.user)))
         repository.deleteComment(comment)
-        updateData { state ->
-            val user = requireNotNull(state.user)
-            state.copy(
-                user = user.copy(
-                    comments = user.comments.filterNot {
-                        it.commentId == comment.commentId
-                    }
-                )
-            )
-        }
+        updateCommentRecipe { it.removeComment(comment) }
         comment.imageUrl?.takeIf { it.isNotBlank() }?.let { removePhoto(it) }
     }
 
@@ -252,21 +239,14 @@ class AccountViewModel(
         }
     }
 
+    /** Likes another user's comment (SRS 3.1.22). */
     fun likeComment(comment: Comment) = action(UiMessage.ERROR_LIKE_THIS_COMMENT) {
         // Rejects self-likes before the request; the server enforces it again.
         require(!comment.isAuthor(requireNotNull(data.user)))
         val liked = repository.likeComment(comment)
-        updateData { state ->
-            val user = requireNotNull(state.user)
-            require(!liked.isAuthor(user) && user.userId in liked.likedByUserIds)
-            state.copy(
-                user = user.copy(
-                    comments = user.comments.map {
-                        if (it.commentId == liked.commentId) liked else it
-                    }
-                )
-            )
-        }
+        val user = requireNotNull(data.user)
+        require(!liked.isAuthor(user) && user.userId in liked.likedByUserIds)
+        updateCommentRecipe { it.updateComment(liked) }
     }
 
     fun deleteAccount() = action(UiMessage.ERROR_DELETE_YOUR_ACCOUNT) {

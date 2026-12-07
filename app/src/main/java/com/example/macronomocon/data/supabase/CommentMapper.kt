@@ -11,7 +11,6 @@ import kotlinx.serialization.json.jsonPrimitive
 internal object CommentMapper {
     fun comment(row: JsonObject): Comment = Comment(
         commentId = row.getValue("comment_id").jsonPrimitive.content,
-        recipeId = row.getValue("recipe_id").jsonPrimitive.content,
         authorId = row.getValue("user_id").jsonPrimitive.content,
         text = row.getValue("text").jsonPrimitive.content,
         imageUrl = row["image_url"]?.jsonPrimitive?.contentOrNull,

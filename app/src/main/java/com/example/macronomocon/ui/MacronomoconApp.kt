@@ -139,14 +139,9 @@ private fun SignedInApp(
     val kitchenRecipeState by kitchenRecipes.uiState.collectAsStateWithLifecycle()
     val accountState by account.uiState.collectAsStateWithLifecycle()
     val favoriteIds = accountState.data.user?.favoriteRecipeIds.orEmpty()
-    val commentRecipeId = accountState.data.commentRecipeId
+    val commentRecipe = accountState.data.commentRecipe
     val commentState = ViewState(
-        CommentState(
-            commentRecipeId,
-            commentRecipeId?.let {
-                account.commentsForRecipe(it)
-            }.orEmpty()
-        ),
+        CommentState(commentRecipe?.recipeId, commentRecipe?.comments.orEmpty()),
         accountState.isLoading,
         accountState.errorMessage
     )
@@ -239,9 +234,11 @@ private fun SignedInApp(
         }
     }
     LaunchedEffect(detailKey) {
-        detailKey?.let {
-            recipes.loadRecipe(it)
-            account.loadComments(it)
+        detailKey?.let { id ->
+            recipes.loadRecipe(id).join()
+            recipes.uiState.value.data.selectedRecipe
+                ?.takeIf { it.recipeId == id }
+                ?.let(account::loadComments)
         }
     }
     BackHandler(enabled = detailKey != null || destination != Destination.KITCHEN) {
@@ -429,7 +426,7 @@ private fun SignedInApp(
                                     { enabled ->
                                         accountState.data.user?.let {
                                             account.updatePreferences(
-                                                it.preferences.copy(notificationsEnabled = enabled)
+                                                it.setNotificationsEnabled(enabled).preferences
                                             )
                                         }
                                     },
@@ -453,13 +450,12 @@ private fun SignedInApp(
                                             false
                                         } else {
                                             account.updateAccount(
-                                                current.copy(
-                                                    displayName = draft.displayName,
-                                                    preferences = draft.preferences.copy(
-                                                        notificationsEnabled =
-                                                        current.preferences.notificationsEnabled
+                                                current.copy(displayName = draft.displayName)
+                                                    .setFoodPreferences(
+                                                        draft.preferences.dietaryRestrictions,
+                                                        draft.preferences.preferredCuisines,
+                                                        draft.preferences.cookingMethods
                                                     )
-                                                )
                                             ).join()
                                             account.uiState.value.errorMessage == null
                                         }

@@ -6,6 +6,9 @@ import com.example.macronomocon.data.notifications.PantryReminders
 import com.example.macronomocon.data.repository.AccountRepository
 import com.example.macronomocon.data.repository.CommentImageStore
 import com.example.macronomocon.domain.model.Comment
+import com.example.macronomocon.domain.model.Difficulty
+import com.example.macronomocon.domain.model.MealType
+import com.example.macronomocon.domain.model.Recipe
 import com.example.macronomocon.domain.model.User
 import com.example.macronomocon.ui.common.UiMessage
 import java.io.IOException
@@ -25,6 +28,9 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountCommentImagesTest {
     private val dispatcher = StandardTestDispatcher()
+    private val recipe = Recipe(
+        "recipe-1", "Recipe", listOf("Cook"), 0, 0, Difficulty.EASY, MealType.LUNCH, "Any", emptyList()
+    )
     private val published = mutableListOf<Comment>()
     private val uploaded = mutableListOf<String>()
     private val deleted = mutableListOf<String>()
@@ -35,10 +41,10 @@ class AccountCommentImagesTest {
     ).accounts
     private val repository = object : AccountRepository by base {
         override suspend fun publishComment(
-            recipeId: String,
+            recipe: Recipe,
             text: String,
             imageUrl: String?
-        ): Comment = Comment("c${published.size}", recipeId, "me", text, imageUrl)
+        ): Comment = Comment("c${published.size}", "me", text, imageUrl)
             .also { published += it }
 
         override suspend fun deleteComment(comment: Comment) = deleteComment.invoke(comment)
@@ -62,7 +68,7 @@ class AccountCommentImagesTest {
     private suspend fun loaded(store: CommentImageStore? = images) =
         AccountViewModel(repository, images = store).also {
             it.loadAccount().join()
-            it.loadComments("recipe-1").join()
+            it.loadComments(recipe).join()
         }
 
     @Test
@@ -74,10 +80,10 @@ class AccountCommentImagesTest {
             images = images
         )
         vm.loadAccount().join()
-        vm.loadComments("recipe-1").join()
+        vm.loadComments(recipe).join()
         vm.publishComment("Photo", photoUri = "content://media/picker/1").join()
         assertEquals("me", scheduled.last())
-        assertEquals(published.single(), requireNotNull(vm.user).comments.single())
+        assertEquals(published.single(), requireNotNull(vm.uiState.value.data.commentRecipe).comments.single())
         vm.logOut().join()
         assertNull(scheduled.last())
         assertNull(vm.user)
@@ -88,7 +94,7 @@ class AccountCommentImagesTest {
         val vm = loaded()
         vm.publishComment("  Toast the spices  ", photoUri = "content://media/picker/1").join()
         assertEquals(listOf("content://media/picker/1"), uploaded)
-        val comment = requireNotNull(vm.user).comments.single()
+        val comment = requireNotNull(vm.uiState.value.data.commentRecipe).comments.single()
         assertEquals("Toast the spices", comment.text)
         assertEquals("https://cdn.example.com/comment-images/me/1.jpg", comment.imageUrl)
         assertEquals(published.single(), comment)
@@ -145,14 +151,14 @@ class AccountCommentImagesTest {
         remove = { order += "photo:$it" }
         val vm = loaded()
         vm.publishComment("Toast the spices", photoUri = "content://media/picker/1").join()
-        val comment = requireNotNull(vm.user).comments.single()
+        val comment = requireNotNull(vm.uiState.value.data.commentRecipe).comments.single()
         vm.deleteComment(comment).join()
         advanceUntilIdle()
         assertEquals(
             listOf("comment:c0", "photo:https://cdn.example.com/comment-images/me/1.jpg"),
             order
         )
-        assertTrue(requireNotNull(vm.user).comments.isEmpty())
+        assertTrue(requireNotNull(vm.uiState.value.data.commentRecipe).comments.isEmpty())
         assertNull(vm.uiState.value.errorMessage)
     }
 
@@ -160,7 +166,7 @@ class AccountCommentImagesTest {
     fun deletingATextCommentDoesNotTouchTheStore() = runTest(dispatcher) {
         val vm = loaded()
         vm.publishComment("Add salt").join()
-        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        vm.deleteComment(requireNotNull(vm.uiState.value.data.commentRecipe).comments.single()).join()
         advanceUntilIdle()
         assertEquals(listOf("c0"), deleted)
         assertTrue(removed.isEmpty())
@@ -171,10 +177,10 @@ class AccountCommentImagesTest {
         remove = { throw IOException("offline") }
         val vm = loaded()
         vm.publishComment("", photoUri = "content://media/picker/1").join()
-        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        vm.deleteComment(requireNotNull(vm.uiState.value.data.commentRecipe).comments.single()).join()
         advanceUntilIdle()
         assertEquals(listOf("c0"), deleted)
-        assertTrue(requireNotNull(vm.user).comments.isEmpty())
+        assertTrue(requireNotNull(vm.uiState.value.data.commentRecipe).comments.isEmpty())
         assertNull(vm.uiState.value.errorMessage)
     }
 
@@ -183,10 +189,10 @@ class AccountCommentImagesTest {
         deleteComment = { throw IOException("offline") }
         val vm = loaded()
         vm.publishComment("", photoUri = "content://media/picker/1").join()
-        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        vm.deleteComment(requireNotNull(vm.uiState.value.data.commentRecipe).comments.single()).join()
         advanceUntilIdle()
         assertTrue(removed.isEmpty())
-        assertEquals(1, requireNotNull(vm.user).comments.size)
+        assertEquals(1, requireNotNull(vm.uiState.value.data.commentRecipe).comments.size)
         assertEquals(UiMessage.ERROR_DELETE_THIS_COMMENT, vm.uiState.value.errorMessage)
     }
 
@@ -194,7 +200,7 @@ class AccountCommentImagesTest {
     fun deletingWithoutAStoreStillDeletesPhotoComments() = runTest(dispatcher) {
         val vm = loaded(store = null)
         vm.publishComment("", imageUrl = "https://example.com/photo.jpg").join()
-        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        vm.deleteComment(requireNotNull(vm.uiState.value.data.commentRecipe).comments.single()).join()
         advanceUntilIdle()
         assertEquals(listOf("c0"), deleted)
         assertTrue(removed.isEmpty())
@@ -210,11 +216,11 @@ class AccountCommentImagesTest {
         }
         val vm = loaded()
         vm.publishComment("", photoUri = "content://media/picker/1").join()
-        vm.deleteComment(requireNotNull(vm.user).comments.single()).join()
+        vm.deleteComment(requireNotNull(vm.uiState.value.data.commentRecipe).comments.single()).join()
         assertFalse(vm.uiState.value.isLoading)
-        assertTrue(requireNotNull(vm.user).comments.isEmpty())
+        assertTrue(requireNotNull(vm.uiState.value.data.commentRecipe).comments.isEmpty())
         vm.publishComment("Next tip").join()
-        assertEquals(1, requireNotNull(vm.user).comments.size)
+        assertEquals(1, requireNotNull(vm.uiState.value.data.commentRecipe).comments.size)
         assertTrue(removed.isEmpty())
         storage.complete(Unit)
         advanceUntilIdle()
